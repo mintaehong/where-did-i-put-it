@@ -137,8 +137,8 @@ export default function StorageScreen() {
           )}
           {selected && (
             <View style={[styles.collections, query !== '' && styles.dimmedCollections]}>
-              <FolderItems key={`items-${selected.id}`} folderId={selected.id} />
               <ChildFolders key={selected.id} parentId={selected.id} />
+              <FolderItems key={`items-${selected.id}`} folderId={selected.id} locationName={selected.name} />
             </View>
           )}
         </ScrollView>

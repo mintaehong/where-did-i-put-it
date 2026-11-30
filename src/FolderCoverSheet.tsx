@@ -36,6 +36,7 @@ export default function FolderCoverSheet(props: SheetProps) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const pending = useRef(false);
+  const nameEdited = useRef(false);
   const pickingPhoto = useRef(false);
   const parent = path?.at(-1);
   const initialPhoto = initialPath?.startsWith('place-covers/') ? itemPhotoUri(initialPath) : undefined;
@@ -152,7 +153,10 @@ export default function FolderCoverSheet(props: SheetProps) {
                       placeholderTextColor={colors.muted}
                       value={name}
                       editable={!saving}
-                      onChangeText={setName}
+                      onChangeText={(value) => {
+                        nameEdited.current = true;
+                        setName(value);
+                      }}
                       onSubmitEditing={save}
                       returnKeyType="done"
                       style={styles.nameInput}
@@ -173,7 +177,7 @@ export default function FolderCoverSheet(props: SheetProps) {
                           disabled={saving || picking}
                           onPress={() => {
                             setCover({ icon: id });
-                            if (!editing) setName((current) => current.trim() ? current : iconName);
+                            if (!editing && !nameEdited.current) setName(iconName);
                             photoMenu.close();
                             setPhotoError(undefined);
                           }}

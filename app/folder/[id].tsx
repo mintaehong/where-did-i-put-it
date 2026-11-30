@@ -77,8 +77,8 @@ export default function FolderScreen() {
                 : previous);
             }} />
           </LocationTitle>
-          <FolderItems key={`items-${id}`} folderId={id} />
           <ChildFolders key={id} parentId={id} />
+          <FolderItems key={`items-${id}`} folderId={id} locationName={current.name} />
         </>
       ) : (
         <Text style={screenStyles.body}>

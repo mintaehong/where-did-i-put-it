@@ -21,6 +21,7 @@ export const screenStyles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
   },
+  sectionHeading: { color: colors.text, fontSize: 18, fontWeight: '700' },
   body: {
     color: colors.muted,
     fontSize: 16,

@@ -218,6 +218,11 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   await fireEvent.press(screen.getByRole('button', { name: '이름 저장' }));
   expect(renameFolder).toHaveBeenCalledWith('bedroom', '침실');
   expect(await screen.findByRole('button', { name: '침실 이름 변경' })).toBeOnTheScreen();
+  expect(await screen.findAllByRole('header', { name: /^(보관 공간|침실에 둔 물건)$/ }))
+    .toEqual([
+      screen.getByRole('header', { name: '보관 공간' }),
+      screen.getByRole('header', { name: '침실에 둔 물건' }),
+    ]);
 
   const closet = { id: 'closet', name: '옷장', coverPath: 'icon:wardrobe' };
   jest.mocked(createChildFolder).mockResolvedValue(closet);
@@ -226,6 +231,8 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   expect(screen.getByRole('button', { name: '공간 저장' })).toBeDisabled();
   await fireEvent.press(screen.getByRole('button', { name: '책상' }));
   expect(locationName).toHaveProp('value', '책상');
+  await fireEvent.press(screen.getByRole('button', { name: '서랍' }));
+  expect(locationName).toHaveProp('value', '서랍');
   await fireEvent.changeText(locationName, '내 옷장');
   await fireEvent.press(screen.getByRole('button', { name: '옷장' }));
   expect(screen.getByRole('button', { name: '옷장', selected: true })).toBeOnTheScreen();
@@ -391,7 +398,7 @@ test('물건 삭제를 확인하면 보관함 목록에서 사라진다', async 
   await fireEvent.press(screen.getByRole('button', { name: '물건 삭제' }));
   await fireEvent.press(screen.getByRole('button', { name: '물건 삭제 확인' }));
   expect(deleteItem).toHaveBeenCalledWith('watch');
-  expect(await screen.findByText('여기에 둔 물건이 아직 없어요.')).toBeOnTheScreen();
+  expect(await screen.findByText('우리 집에 둔 물건이 아직 없어요.')).toBeOnTheScreen();
   expect(screen).toHavePathname('/storage');
   expect(screen.queryByRole('link', { name: '시계' })).toBeNull();
 });
@@ -418,7 +425,7 @@ test('물건을 다른 보관 위치로 옮기면 경로와 양쪽 목록이 갱
   expect(await screen.findByText('회사')).toBeOnTheScreen();
   expect(screen.getByLabelText('시계 사진')).toBeOnTheScreen();
   await act(() => router.back());
-  expect(await screen.findByText('여기에 둔 물건이 아직 없어요.')).toBeOnTheScreen();
+  expect(await screen.findByText('우리 집에 둔 물건이 아직 없어요.')).toBeOnTheScreen();
   await act(() => router.back());
   jest.mocked(listItems).mockResolvedValueOnce([item]);
   await fireEvent.press(await screen.findByRole('link', { name: '회사' }));
@@ -445,14 +452,18 @@ test('보관함에서 물건 이름 일부를 입력하면 바로 결과가 나�
 
   const input = await screen.findByLabelText('우리 집에서 물건 찾기');
   expect(screen.queryByRole('button', { name: '물어보기' })).toBeNull();
-  expect(screen.getByRole('header', { name: '여기에 둔 물건' })).toBeOnTheScreen();
+  expect(screen.getAllByRole('header', { name: /^(보관 공간|우리 집에 둔 물건)$/ }))
+    .toEqual([
+      screen.getByRole('header', { name: '보관 공간' }),
+      screen.getByRole('header', { name: '우리 집에 둔 물건' }),
+    ]);
   await fireEvent.changeText(input, '없는 물건');
   expect(await screen.findByText('이 장소에서 찾는 물건이 없어요.')).toBeOnTheScreen();
   expect(screen.getByText('다른 이름으로 검색해 보세요.')).toBeOnTheScreen();
-  expect(screen.getByRole('header', { name: '여기에 둔 물건' })).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: '우리 집에 둔 물건' })).toBeOnTheScreen();
   expect(screen.getByRole('header', { name: '보관 공간' })).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: '검색어 지우기' }));
-  expect(screen.getByRole('header', { name: '여기에 둔 물건' })).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: '우리 집에 둔 물건' })).toBeOnTheScreen();
   expect(screen.getByRole('header', { name: '보관 공간' })).toBeOnTheScreen();
 
   await fireEvent.changeText(input, ' 스티 ');

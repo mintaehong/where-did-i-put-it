@@ -18,7 +18,7 @@ const sortOptions = [
 type ItemSort = typeof sortOptions[number]['id'];
 const itemCollator = new Intl.Collator('ko-KR', { numeric: true, sensitivity: 'base' });
 
-export default function FolderItems({ folderId }: { folderId: string }) {
+export default function FolderItems({ folderId, locationName }: { folderId: string; locationName: string }) {
   const router = useRouter();
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [sort, setSort] = useState<ItemSort>('newest');
@@ -50,7 +50,7 @@ export default function FolderItems({ folderId }: { folderId: string }) {
   return (
     <>
       <View style={styles.sectionHeader}>
-        <Text accessibilityRole="header" style={styles.heading}>여기에 둔 물건</Text>
+        <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{locationName}에 둔 물건</Text>
         {!loadError && !!items?.length && (
           <View style={styles.sectionControls}>
             <View style={styles.viewToggle}>
@@ -110,7 +110,7 @@ export default function FolderItems({ folderId }: { folderId: string }) {
               <View style={styles.emptyIcon}>
                 <TabIcon path="/storage" color={colors.text} />
               </View>
-              <Text style={[screenStyles.body, styles.emptyMessage]}>여기에 둔 물건이 아직 없어요.</Text>
+              <Text style={[screenStyles.body, styles.emptyMessage]}>{locationName}에 둔 물건이 아직 없어요.</Text>
             </View>
           ) : (
             <ItemCollection key={sort} items={sortedItems ?? items} isList={view === 'list'} />
@@ -268,7 +268,6 @@ const styles = StyleSheet.create({
   },
   addButtonPressed: { backgroundColor: '#F6DB86' },
   addLabel: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  heading: { color: colors.text, fontSize: 18, fontWeight: '700' },
   sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginLeft: 'auto' },
   viewToggle: {

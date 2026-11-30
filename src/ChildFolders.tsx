@@ -49,7 +49,7 @@ export default function ChildFolders({ parentId }: { parentId: string }) {
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Text accessibilityRole="header" style={styles.heading}>보관 공간</Text>
+        <Text accessibilityRole="header" style={screenStyles.sectionHeading}>보관 공간</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="공간 추가"
@@ -135,11 +135,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     columnGap: 8,
-  },
-  heading: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '700',
   },
   addButton: {
     minHeight: 44,
