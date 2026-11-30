@@ -1,6 +1,6 @@
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import EditableName from '../src/EditableName';
@@ -15,9 +15,6 @@ import TabSlide from '../src/TabSlide';
 import { colors, screenStyles } from '../src/theme';
 
 export default function HomeScreen() {
-  const { width, fontScale } = useWindowDimensions();
-  const showButtonLabel = width >= 370 && fontScale <= 1.2;
-
   return (
     <TabSlide>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -29,13 +26,15 @@ export default function HomeScreen() {
           <Link href="/ask" asChild>
             <Pressable accessibilityRole="link" accessibilityLabel="엄마에게 물어보기" style={styles.askEntry}>
               <View style={styles.askLayout}>
-                <Image source={require('../assets/mom-banner.png')} resizeMode="contain" style={styles.momImage} />
+                <View style={styles.askIllustration} importantForAccessibility="no-hide-descendants">
+                  <Image source={require('../assets/mom-banner.png')} resizeMode="contain" style={styles.momImage} />
+                </View>
                 <View style={styles.askCopy}>
-                  <Text style={styles.askMessage}>{'뭐 찾니?\n엄마가 찾아줄게.'}</Text>
+                  <Text style={styles.askMessage}>엄마에게 물어보기</Text>
+                  <Text style={styles.askSupport}>예: 여권 어디 있어?</Text>
                 </View>
                 <View style={styles.askButton}>
-                  {showButtonLabel && <Text style={styles.askLabel}>엄마에게 물어보기</Text>}
-                  <Text importantForAccessibility="no" style={styles.askArrow}>→</Text>
+                  <Text allowFontScaling={false} style={styles.askArrow}>→</Text>
                 </View>
               </View>
             </Pressable>
@@ -330,14 +329,15 @@ const styles = StyleSheet.create({
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginBottom: 16 },
   heading: { color: '#242422', fontSize: 24, fontWeight: '800', letterSpacing: -0.6 },
   logo: { width: 34, height: 36 },
-  askEntry: { backgroundColor: colors.primary, borderRadius: 22, overflow: 'hidden' },
-  askLayout: { minHeight: 104, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10 },
-  momImage: { width: 72, height: 94, alignSelf: 'flex-end' },
-  askCopy: { flex: 1, minWidth: 0, paddingVertical: 12 },
-  askMessage: { color: '#242422', fontSize: 15, lineHeight: 21, fontWeight: '800', letterSpacing: -0.4 },
-  askButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 36, minWidth: 36, paddingHorizontal: 8, borderRadius: 20, backgroundColor: '#262522' },
-  askLabel: { color: '#FFFFFF', fontSize: 11, fontWeight: '700', letterSpacing: -0.2 },
-  askArrow: { color: '#FFFFFF', fontSize: 16, lineHeight: 20 },
+  askEntry: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: colors.border },
+  askLayout: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  askIllustration: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden', backgroundColor: colors.primary },
+  momImage: { width: '100%', height: '100%' },
+  askCopy: { flex: 1, minWidth: 0, gap: 2 },
+  askMessage: { color: colors.text, fontSize: 15, fontWeight: '800', letterSpacing: -0.3 },
+  askSupport: { color: colors.muted, fontSize: 13, letterSpacing: -0.2 },
+  askButton: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  askArrow: { color: colors.text, fontSize: 16 },
   places: {
     marginTop: 24,
     gap: 12,
