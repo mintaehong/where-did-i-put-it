@@ -186,8 +186,8 @@ function ItemCollection({ items, isList }: {
         >
           {isList ? (
             <View style={[styles.listRow, separated && styles.listDivider]}>
-              <Text numberOfLines={1} style={styles.cardName}>{item.name}</Text>
               {media}
+              <Text numberOfLines={1} style={styles.cardName}>{item.name}</Text>
               <Text accessible={false} style={styles.cardChevron}>›</Text>
             </View>
           ) : (

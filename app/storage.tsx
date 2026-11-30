@@ -3,9 +3,8 @@ import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Button, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import ChildFolders from '../src/ChildFolders';
 import DeleteFolderAction from '../src/DeleteFolderAction';
-import FolderItems from '../src/FolderItems';
+import LocationContents from '../src/LocationContents';
 import ItemSearch, { ItemSearchResults } from '../src/ItemSearch';
 import { listRootFolders } from '../src/db/folders';
 import TabSlide from '../src/TabSlide';
@@ -137,8 +136,7 @@ export default function StorageScreen() {
           )}
           {selected && (
             <View style={[styles.collections, query !== '' && styles.dimmedCollections]}>
-              <ChildFolders key={selected.id} parentId={selected.id} />
-              <FolderItems key={`items-${selected.id}`} folderId={selected.id} locationName={selected.name} />
+              <LocationContents key={selected.id} id={selected.id} name={selected.name} />
             </View>
           )}
         </ScrollView>

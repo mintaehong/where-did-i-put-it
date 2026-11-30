@@ -2,9 +2,8 @@ import { Link, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } 
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import ChildFolders from '../../src/ChildFolders';
 import DeleteFolderAction from '../../src/DeleteFolderAction';
-import FolderItems from '../../src/FolderItems';
+import LocationContents from '../../src/LocationContents';
 import FolderCoverSheet from '../../src/FolderCoverSheet';
 import FolderThumbnail from '../../src/FolderThumbnail';
 import EditableName from '../../src/EditableName';
@@ -77,8 +76,7 @@ export default function FolderScreen() {
                 : previous);
             }} />
           </LocationTitle>
-          <ChildFolders key={id} parentId={id} />
-          <FolderItems key={`items-${id}`} folderId={id} locationName={current.name} />
+          <LocationContents key={id} id={id} name={current.name} />
         </>
       ) : (
         <Text style={screenStyles.body}>
