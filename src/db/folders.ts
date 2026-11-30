@@ -158,7 +158,7 @@ export async function renameFolder(id: string, name: string) {
   if (result.changes === 0) throw new Error('보관 장소를 찾을 수 없어요.');
 }
 
-export async function updateChildFolderCover(id: string, cover: FolderCover) {
+export async function updateFolderCover(id: string, cover: FolderCover | PlaceCover, scope: 'root' | 'child') {
   const db = await getStorage();
   const stored = 'photo' in cover
     ? await copyItemPhoto(cover.photo, randomUUID(), 'place-covers')
@@ -168,7 +168,7 @@ export async function updateChildFolderCover(id: string, cover: FolderCover) {
   try {
     await db.withExclusiveTransactionAsync(async (transaction) => {
       const previous = await transaction.getFirstAsync<{ coverPath: string | null }>(
-        'SELECT cover_path AS coverPath FROM folders WHERE id = ? AND parent_id IS NOT NULL', id,
+        `SELECT cover_path AS coverPath FROM folders WHERE id = ? AND parent_id ${scope === 'root' ? 'IS NULL' : 'IS NOT NULL'}`, id,
       );
       if (!previous) throw new Error('보관 위치를 찾을 수 없어요.');
       previousPath = previous.coverPath;

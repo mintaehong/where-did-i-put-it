@@ -6,9 +6,9 @@ import { CoverPhotoOverlay, CoverPhotoRow, useCoverPhotoMenu } from './CoverPhot
 import { NameInput } from './EditableName';
 import FormSaveButton from './FormSaveButton';
 import { pickItemPhoto } from './pickItemPhoto';
-import { createChildFolder, getFolderPath, updateChildFolderCover } from './db/folders';
+import { createChildFolder, getFolderPath, updateFolderCover } from './db/folders';
 import { itemPhotoUri } from './itemPhotoFiles';
-import { storageIconForCover, storageIcons, type FolderCover } from './placeCovers';
+import { placeIconForCover, placeIcons, storageIconForCover, storageIcons, type FolderCover, type PlaceCover } from './placeCovers';
 import StorageIconView from './StorageIconView';
 import { colors, screenStyles } from './theme';
 
@@ -18,17 +18,18 @@ type SheetProps = {
   onClose: () => void;
 } & (
   | { parentId: string; onSaved: () => void }
-  | { folderId: string; coverPath?: string | null; onSaved: (coverPath: string) => void }
+  | { folderId: string; coverPath?: string | null; root?: boolean; onSaved: (coverPath: string) => void }
 );
 
 export default function FolderCoverSheet(props: SheetProps) {
   const { onClose } = props;
   const parentId = 'parentId' in props ? props.parentId : undefined;
   const editing = 'folderId' in props;
+  const root = editing && props.root;
   const initialPath = editing ? props.coverPath : undefined;
   const [path, setPath] = useState<FolderPath | null>();
   const [name, setName] = useState('');
-  const [cover, setCover] = useState<FolderCover>();
+  const [cover, setCover] = useState<FolderCover | PlaceCover>();
   const photoMenu = useCoverPhotoMenu();
   const [photoError, setPhotoError] = useState<string>();
   const [picking, setPicking] = useState(false);
@@ -38,10 +39,12 @@ export default function FolderCoverSheet(props: SheetProps) {
   const pickingPhoto = useRef(false);
   const parent = path?.at(-1);
   const initialPhoto = initialPath?.startsWith('place-covers/') ? itemPhotoUri(initialPath) : undefined;
-  const initialIcon = editing && !initialPhoto ? storageIconForCover(initialPath) : undefined;
+  const initialIcon = editing && !initialPhoto
+    ? (root ? placeIconForCover : storageIconForCover)(initialPath)
+    : undefined;
   const selectedIcon = cover ? ('icon' in cover ? cover.icon : undefined) : initialIcon;
   const photoUri = cover ? ('photo' in cover ? cover.photo.uri : undefined) : initialPhoto;
-  const unchangedIcon = cover && 'icon' in cover && initialPath === `icon:${cover.icon}`;
+  const unchangedIcon = cover && 'icon' in cover && initialIcon === cover.icon;
   const saveDisabled = picking || saving || !cover || Boolean(unchangedIcon) || (!editing && (!parent || !name.trim()));
   const title = editing ? '대표 이미지 변경' : '공간 추가';
 
@@ -63,8 +66,17 @@ export default function FolderCoverSheet(props: SheetProps) {
     setSaveError(false);
     let coverPath: string | undefined;
     try {
-      if ('folderId' in props) coverPath = await updateChildFolderCover(props.folderId, cover);
-      else if (parent) await createChildFolder(parent.id, trimmed, cover);
+      if ('folderId' in props) {
+        coverPath = await updateFolderCover(props.folderId, cover, root ? 'root' : 'child');
+      } else if (parent) {
+        if ('photo' in cover) {
+          await createChildFolder(parent.id, trimmed, cover);
+        } else {
+          const icon = storageIcons.find(({ id }) => id === cover.icon);
+          if (!icon) throw new Error('보관 공간 아이콘을 찾을 수 없어요.');
+          await createChildFolder(parent.id, trimmed, { icon: icon.id });
+        }
+      }
     } catch {
       pending.current = false;
       setSaving(false);
@@ -152,7 +164,7 @@ export default function FolderCoverSheet(props: SheetProps) {
                   </View>
                   <View style={styles.coverChoices}>
                     <View style={styles.icons}>
-                      {storageIcons.map(({ id, name: iconName }) => (
+                      {(root ? placeIcons : storageIcons).map(({ id, name: iconName }) => (
                         <Pressable
                           key={id}
                           accessibilityRole="button"

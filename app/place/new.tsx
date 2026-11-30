@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
   required: { color: colors.muted, fontSize: 12 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   iconOption: {
-    flexGrow: 1, flexBasis: '20%', minWidth: 58, minHeight: 60,
+    flexGrow: 1, flexBasis: '30%', minWidth: 58, minHeight: 60,
     alignItems: 'center', justifyContent: 'center', gap: 3, padding: 5, borderRadius: 12,
     backgroundColor: '#FFF9ED', borderWidth: 1, borderColor: '#EDE1C8',
   },

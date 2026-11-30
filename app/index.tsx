@@ -4,6 +4,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useW
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import EditableName from '../src/EditableName';
+import FolderCoverSheet from '../src/FolderCoverSheet';
 import ParcelMark from '../src/ParcelMark';
 import { listRootChildFolders, listRootFolders, renameFolder } from '../src/db/folders';
 import { listRecentItemsByLocation } from '../src/db/items';
@@ -53,7 +54,9 @@ function HomePlaces() {
   const [childFolders, setChildFolders] = useState<Awaited<ReturnType<typeof listRootChildFolders>>>([]);
   const [attempt, setAttempt] = useState(0);
   const [editingId, setEditingId] = useState<string>();
+  const [coverId, setCoverId] = useState<string>();
   const editingPlace = places?.find((place) => place.id === editingId);
+  const coverPlace = places?.find((place) => place.id === coverId);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -143,33 +146,43 @@ function HomePlaces() {
               const coverPath = place.coverPath;
               return (
                 <View key={place.id} style={styles.placeRow} testID="home-place-row">
-                  {editingId === place.id ? (
-                    <View style={styles.placeEditor}>
-                      <EditableName
-                        id={place.id}
-                        name={place.name}
-                        inputLabel="새 장소 이름"
-                        inputStyle={styles.placeName}
-                        persistName={renameFolder}
-                        startEditing
-                        onCancel={() => setEditingId(undefined)}
-                        onSaved={(name) => {
-                          setPlaces((previous) => previous && previous.map((entry) =>
-                            entry.id === place.id ? { ...entry, name } : entry));
-                          setEditingId(undefined);
-                        }}
-                      />
-                    </View>
-                  ) : (
-                    <>
-                      <View style={styles.placeMain}>
-                        <View style={styles.placeCover} importantForAccessibility="no-hide-descendants">
-                          {coverPath?.startsWith('place-covers/') ? (
-                            <Image source={{ uri: itemPhotoUri(coverPath) }} resizeMode="cover" style={styles.coverImage} />
-                          ) : <StorageIconView icon={placeIconForCover(coverPath)} />}
-                        </View>
-                        <View style={styles.placeDetails}>
-                          <View style={styles.placeNameRow}>
+                  <View style={styles.placeMain}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={place.name + ' 대표 이미지 변경'}
+                      disabled={Boolean(editingPlace)}
+                      onPress={() => setCoverId(place.id)}
+                    >
+                      <View style={styles.placeCover} importantForAccessibility="no-hide-descendants">
+                        {coverPath?.startsWith('place-covers/') ? (
+                          <Image source={{ uri: itemPhotoUri(coverPath) }} resizeMode="cover" style={styles.coverImage} />
+                        ) : <StorageIconView icon={placeIconForCover(coverPath)} />}
+                      </View>
+                      <View style={styles.coverBadge} importantForAccessibility="no-hide-descendants">
+                        <Text style={styles.coverChangeIcon}>↻</Text>
+                      </View>
+                    </Pressable>
+                    <View style={styles.placeDetails}>
+                      <View style={styles.placeNameRow}>
+                        {editingId === place.id ? (
+                          <View style={styles.placeEditor}>
+                            <EditableName
+                              id={place.id}
+                              name={place.name}
+                              inputLabel="새 장소 이름"
+                              inputStyle={styles.placeName}
+                              persistName={renameFolder}
+                              startEditing
+                              onCancel={() => setEditingId(undefined)}
+                              onSaved={(name) => {
+                                setPlaces((previous) => previous && previous.map((entry) =>
+                                  entry.id === place.id ? { ...entry, name } : entry));
+                                setEditingId(undefined);
+                              }}
+                            />
+                          </View>
+                        ) : (
+                          <>
                             <Link href={{ pathname: '/storage', params: { locationId: place.id } }} style={styles.placeName} numberOfLines={2}>
                               {place.name}
                             </Link>
@@ -182,38 +195,38 @@ function HomePlaces() {
                             >
                               <Text style={styles.editIcon}>✎</Text>
                             </Pressable>
-                          </View>
-                          {recentItems !== undefined && <Text style={styles.placeCount}>물건 {itemCount}개</Text>}
-                          {folders.length > 0 && (
-                            <View style={styles.folderSummary}>
-                              <View style={styles.folderMark} importantForAccessibility="no" />
-                              <Text numberOfLines={1} style={styles.folderNames}>
-                                {folders.slice(0, 3).map((folder) => folder.name).join('  ·  ')}
-                                {folders.length > 3 ? `  +${folders.length - 3}` : ''}
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                        <Link href={{ pathname: '/storage', params: { locationId: place.id } }} asChild>
-                          <Pressable accessibilityRole="link" accessibilityLabel={place.name + ' 열기'} style={styles.arrowButton}>
-                            <Text style={styles.placeArrow}>›</Text>
-                          </Pressable>
-                        </Link>
+                          </>
+                        )}
                       </View>
-                      {previews.length > 0 ? (
-                        <RecentPreviews items={previews} />
-                      ) : recentItems !== undefined && (
-                        <View style={styles.emptyPlace}>
-                          <ParcelMark />
-                          <Text style={styles.emptyText}>아직 보관한 물건이 없어요.</Text>
-                          <Link href={{ pathname: '/item/new', params: { folderId: place.id } }} asChild>
-                            <Pressable accessibilityRole="link" accessibilityLabel={place.name + '에 물건 추가'} style={styles.addItem}>
-                              <Text style={styles.addItemLabel}>+ 물건 추가</Text>
-                            </Pressable>
-                          </Link>
+                      {recentItems !== undefined && <Text style={styles.placeCount}>물건 {itemCount}개</Text>}
+                      {folders.length > 0 && (
+                        <View style={styles.folderSummary}>
+                          <View style={styles.folderMark} importantForAccessibility="no" />
+                          <Text numberOfLines={1} style={styles.folderNames}>
+                            {folders.slice(0, 3).map((folder) => folder.name).join('  ·  ')}
+                            {folders.length > 3 ? `  +${folders.length - 3}` : ''}
+                          </Text>
                         </View>
                       )}
-                    </>
+                    </View>
+                    <Link href={{ pathname: '/storage', params: { locationId: place.id } }} asChild>
+                      <Pressable accessibilityRole="link" accessibilityLabel={place.name + ' 열기'} style={styles.arrowButton}>
+                        <Text style={styles.placeArrow}>›</Text>
+                      </Pressable>
+                    </Link>
+                  </View>
+                  {previews.length > 0 ? (
+                    <RecentPreviews items={previews} />
+                  ) : recentItems !== undefined && (
+                    <View style={styles.emptyPlace}>
+                      <ParcelMark />
+                      <Text style={styles.emptyText}>아직 보관한 물건이 없어요.</Text>
+                      <Link href={{ pathname: '/item/new', params: { folderId: place.id } }} asChild>
+                        <Pressable accessibilityRole="link" accessibilityLabel={place.name + '에 물건 추가'} style={styles.addItem}>
+                          <Text style={styles.addItemLabel}>+ 물건 추가</Text>
+                        </Pressable>
+                      </Link>
+                    </View>
                   )}
                 </View>
               );
@@ -221,6 +234,19 @@ function HomePlaces() {
           </View>
         )}
       </View>
+      {coverPlace && (
+        <FolderCoverSheet
+          root
+          folderId={coverPlace.id}
+          coverPath={coverPlace.coverPath}
+          onClose={() => setCoverId(undefined)}
+          onSaved={(coverPath) => {
+            setPlaces((previous) => previous?.map((place) =>
+              place.id === coverPlace.id ? { ...place, coverPath } : place) ?? previous);
+            setCoverId(undefined);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -331,12 +357,18 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   coverImage: { width: '100%', height: '100%' },
+  coverBadge: {
+    position: 'absolute', right: -3, bottom: -3, width: 22, height: 22, borderRadius: 11,
+    backgroundColor: colors.primarySoft, borderWidth: 2, borderColor: colors.surface,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  coverChangeIcon: { color: colors.text, fontSize: 13, fontWeight: '700' },
   placeDetails: { flex: 1, minWidth: 0, gap: 3 },
   placeNameRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   placeCount: { color: '#62605C', fontSize: 13 },
   editPlace: { minWidth: 44, minHeight: 44, marginVertical: -7, justifyContent: 'center', alignItems: 'center' },
   editIcon: { color: '#474541', fontSize: 17 },
-  placeEditor: { minWidth: 0, paddingHorizontal: 3 },
+  placeEditor: { flex: 1, minWidth: 0 },
   placeName: {
     flexShrink: 1, color: '#242422', fontSize: 19, fontWeight: '800',
   },

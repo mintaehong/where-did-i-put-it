@@ -5,6 +5,8 @@ export const placeIcons = [
   { id: 'office', name: '회사' },
   { id: 'school', name: '학교' },
   { id: 'warehouse', name: '창고' },
+  { id: 'car', name: '차' },
+  { id: 'workshop', name: '작업실' },
 ] as const;
 
 export type PlaceIcon = typeof placeIcons[number]['id'];
