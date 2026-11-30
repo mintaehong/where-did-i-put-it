@@ -1,6 +1,6 @@
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import EditableName from '../src/EditableName';
@@ -48,6 +48,8 @@ export default function HomeScreen() {
 
 function HomePlaces() {
   const router = useRouter();
+  const { fontScale } = useWindowDimensions();
+  const shortcutCellStyle = StyleSheet.flatten([styles.shortcutCell, { height: Math.max(86, 50 + 36 * fontScale) }]);
   const [places, setPlaces] = useState<Awaited<ReturnType<typeof listRootFolders>> | null>();
   const [recentItems, setRecentItems] = useState<Awaited<ReturnType<typeof listRecentItemsByLocation>>>();
   const [childFolders, setChildFolders] = useState<Awaited<ReturnType<typeof listRootChildFolders>>>([]);
@@ -79,39 +81,43 @@ function HomePlaces() {
       <View style={styles.shortcuts}>
         <View style={styles.shortcutRow}>
           <Link href="/item/new" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel="물건 추가" style={styles.shortcutCell}>
-              <ShortcutFace label="물건 추가" icon={
+            <Pressable accessibilityRole="link" accessibilityLabel="물건 추가" style={shortcutCellStyle}>
+              {({ pressed }) => <ShortcutFace label="물건 추가" pressed={pressed} icon={
                 <>
                   <ParcelMark />
                   <Text style={styles.shortcutPlus}>＋</Text>
                 </>
-              } />
+              } />}
             </Pressable>
           </Link>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="장소 추가"
             disabled={!Array.isArray(places) || Boolean(editingPlace)}
-            style={styles.shortcutCell}
+            style={shortcutCellStyle}
             onPress={() => router.push('/place/new')}
           >
-            <ShortcutFace label="장소 추가" icon={
+            {({ pressed }) => <ShortcutFace label="장소 추가" pressed={pressed} icon={
               <View style={styles.shortcutFolder}>
                 <View style={styles.shortcutFolderTab} />
                 <View style={styles.shortcutFolderBody} />
               </View>
-            } />
+            } />}
           </Pressable>
         </View>
         <View style={styles.shortcutRow}>
           <Link href="/recent" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel="최근 물건" style={styles.shortcutCell}>
-              <ShortcutFace label="최근 물건" icon="◷" />
+            <Pressable accessibilityRole="link" accessibilityLabel="최근 물건" style={shortcutCellStyle}>
+              {({ pressed }) => <ShortcutFace label="최근 물건" pressed={pressed} icon={
+                <View style={styles.shortcutClock}>
+                  <View style={styles.shortcutClockHands} />
+                </View>
+              } />}
             </Pressable>
           </Link>
           <Link href="/favorites" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel="자주 찾는 물건" style={styles.shortcutCell}>
-              <ShortcutFace label="자주 찾는 물건" icon="★" />
+            <Pressable accessibilityRole="link" accessibilityLabel="자주 찾는 물건" style={shortcutCellStyle}>
+              {({ pressed }) => <ShortcutFace label="자주 찾는 물건" pressed={pressed} icon={<Text style={styles.shortcutStar}>☆</Text>} />}
             </Pressable>
           </Link>
         </View>
@@ -249,11 +255,11 @@ function HomePlaces() {
   );
 }
 
-function ShortcutFace({ label, icon }: { label: string; icon: ReactNode }) {
+function ShortcutFace({ label, icon, pressed }: { label: string; icon: ReactNode; pressed: boolean }) {
   return (
-    <View style={styles.shortcutFace}>
+    <View style={[styles.shortcutFace, pressed && styles.shortcutPressed]}>
       <View style={styles.shortcutIconSlot} accessible={false} importantForAccessibility="no-hide-descendants">
-        {typeof icon === 'string' ? <Text style={styles.shortcutIcon}>{icon}</Text> : icon}
+        {icon}
       </View>
       <Text style={styles.shortcutLabel}>{label}</Text>
     </View>
@@ -296,13 +302,21 @@ function RecentPreviews({ items }: { items: Awaited<ReturnType<typeof listRecent
 const styles = StyleSheet.create({
   shortcuts: { gap: 8, marginTop: 14 },
   shortcutRow: { flexDirection: 'row', gap: 8 },
-  shortcutCell: { flex: 1, minWidth: 0 },
+  shortcutCell: { flexBasis: 0, flexGrow: 1, minWidth: 0 },
   shortcutFace: {
-    flex: 1, minHeight: 86, borderRadius: 16, borderWidth: 1, borderColor: colors.border,
+    flex: 1, borderRadius: 16, borderWidth: 1, borderColor: colors.border,
     backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 8,
   },
-  shortcutIcon: { color: '#946615', fontSize: 23 },
+  shortcutPressed: { backgroundColor: colors.primarySoft, borderColor: '#EBD9A8' },
   shortcutIconSlot: { width: 36, height: 30, alignItems: 'center', justifyContent: 'center' },
+  shortcutClock: {
+    width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#817E77',
+  },
+  shortcutClockHands: {
+    position: 'absolute', left: 10, top: 4, width: 6, height: 8,
+    borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: '#817E77',
+  },
+  shortcutStar: { color: '#817E77', fontSize: 29, lineHeight: 30, includeFontPadding: false },
   shortcutPlus: {
     position: 'absolute', right: 0, bottom: 0, width: 15, height: 15, borderRadius: 8,
     backgroundColor: colors.primary, color: colors.text, textAlign: 'center', fontSize: 11, lineHeight: 15, fontWeight: '700',
