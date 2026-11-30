@@ -1,5 +1,5 @@
 import { Link, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -127,7 +127,12 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
         <View style={styles.shortcutRow}>
           <Link href="/item/new" asChild>
             <Pressable accessibilityRole="link" accessibilityLabel="물건 추가" style={styles.shortcutCell}>
-              <ShortcutFace label="물건 추가" icon="📷" />
+              <ShortcutFace label="물건 추가" icon={
+                <>
+                  <ParcelMark />
+                  <Text style={styles.shortcutPlus}>＋</Text>
+                </>
+              } />
             </Pressable>
           </Link>
           <Pressable
@@ -140,7 +145,12 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
               revealPlaces(placesTop.current);
             }}
           >
-            <ShortcutFace label="보관 위치 추가" icon="📁" />
+            <ShortcutFace label="보관 위치 추가" icon={
+              <View style={styles.shortcutFolder}>
+                <View style={styles.shortcutFolderTab} />
+                <View style={styles.shortcutFolderBody} />
+              </View>
+            } />
           </Pressable>
         </View>
         <View style={styles.shortcutRow}>
@@ -338,10 +348,12 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
   );
 }
 
-function ShortcutFace({ label, icon }: { label: string; icon: string }) {
+function ShortcutFace({ label, icon }: { label: string; icon: ReactNode }) {
   return (
     <View style={styles.shortcutFace}>
-      <Text accessible={false} style={styles.shortcutIcon}>{icon}</Text>
+      <View style={styles.shortcutIconSlot} accessible={false} importantForAccessibility="no-hide-descendants">
+        {typeof icon === 'string' ? <Text style={styles.shortcutIcon}>{icon}</Text> : icon}
+      </View>
       <Text style={styles.shortcutLabel}>{label}</Text>
     </View>
   );
@@ -389,6 +401,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 8,
   },
   shortcutIcon: { color: '#946615', fontSize: 23 },
+  shortcutIconSlot: { width: 36, height: 30, alignItems: 'center', justifyContent: 'center' },
+  shortcutPlus: {
+    position: 'absolute', right: 0, bottom: 0, width: 15, height: 15, borderRadius: 8,
+    backgroundColor: colors.primary, color: colors.text, textAlign: 'center', fontSize: 11, lineHeight: 15, fontWeight: '700',
+  },
+  shortcutFolder: { width: 30, height: 25 },
+  shortcutFolderTab: {
+    position: 'absolute', top: 1, left: 0, width: 12, height: 9, borderRadius: 3,
+    borderWidth: 1.5, borderColor: '#817E77',
+  },
+  shortcutFolderBody: {
+    position: 'absolute', top: 6, left: 0, right: 0, bottom: 0, borderRadius: 3,
+    borderWidth: 1.5, borderColor: '#817E77', backgroundColor: colors.surface,
+  },
   shortcutLabel: { color: colors.text, fontSize: 14, fontWeight: '700', textAlign: 'center' },
   screen: {
     flex: 1,

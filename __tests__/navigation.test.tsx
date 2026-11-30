@@ -49,7 +49,10 @@ test('홈에서 자주 찾는 물건을 열고 별표를 해제하면 목록에�
   const passport = { id: 'passport', name: '여권', photoPath: null, folderId: 'home', path: [home] };
   jest.mocked(listRootFolders).mockResolvedValue([home]);
   jest.mocked(listFavoriteItems).mockResolvedValueOnce([passport]).mockResolvedValueOnce([]);
-  jest.mocked(listRecentItems).mockResolvedValueOnce([passport]);
+  jest.mocked(listRecentItems).mockResolvedValueOnce([
+    passport,
+    { id: 'pen', name: '볼펜', photoPath: null, folderId: 'office', path: [{ id: 'office', name: '회사' }] },
+  ]);
   jest.mocked(getItemDetails).mockResolvedValueOnce({ ...passport, note: null, isFavorite: 1 });
   await renderRouter({ index: HomeScreen, favorites: FavoritesScreen, recent: RecentScreen, 'item/[id]': ItemScreen, 'item/new': NewItemScreen });
 
@@ -65,6 +68,8 @@ test('홈에서 자주 찾는 물건을 열고 별표를 해제하면 목록에�
   await fireEvent.press(screen.getByRole('link', { name: '최근 물건' }));
   expect(screen).toHavePathname('/recent');
   expect(await screen.findByRole('link', { name: /여권/ })).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: '우리 집' })).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: '회사' })).toBeOnTheScreen();
   await act(() => router.back());
 
   await fireEvent.press(screen.getByRole('link', { name: '자주 찾는 물건' }));

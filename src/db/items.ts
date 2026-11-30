@@ -13,18 +13,7 @@ const dateColumns = `items.created_at AS createdAt,
 const itemTables = 'FROM items LEFT JOIN item_images ON item_images.item_id = items.id';
 const insertImage = 'INSERT INTO item_images (id, item_id, relative_path, mime_type, byte_size, created_at) VALUES (?, ?, ?, ?, ?, ?)';
 
-export async function listItems(folderId: string) {
-  const db = await getStorage();
-  return db.getAllAsync<Item>(
-    `SELECT ${itemColumns} ${itemTables} WHERE items.folder_id = ? ORDER BY items.created_at, items.id`,
-    folderId,
-  );
-}
-
-export async function listRecentItemsByLocation() {
-  const db = await getStorage();
-  return db.getAllAsync<Item & { locationId: string; itemCount: number }>(
-    `WITH RECURSIVE location_folders(folder_id, location_id) AS (
+const recentItemsByLocationCte = `WITH RECURSIVE location_folders(folder_id, location_id) AS (
        SELECT id, id FROM folders WHERE parent_id IS NULL
        UNION
        SELECT folders.id, location_folders.location_id
@@ -37,7 +26,20 @@ export async function listRecentItemsByLocation() {
            PARTITION BY location_folders.location_id ORDER BY items.created_at DESC, items.id DESC
          ) AS position
        FROM items JOIN location_folders ON items.folder_id = location_folders.folder_id
-     )
+     )`;
+
+export async function listItems(folderId: string) {
+  const db = await getStorage();
+  return db.getAllAsync<Item>(
+    `SELECT ${itemColumns} ${itemTables} WHERE items.folder_id = ? ORDER BY items.created_at, items.id`,
+    folderId,
+  );
+}
+
+export async function listRecentItemsByLocation() {
+  const db = await getStorage();
+  return db.getAllAsync<Item & { locationId: string; itemCount: number }>(
+    `${recentItemsByLocationCte}
      SELECT ranked_items.id, ranked_items.name, ranked_items.location_id AS locationId,
             ranked_items.item_count AS itemCount,
             item_images.relative_path AS photoPath
@@ -119,8 +121,11 @@ export async function listFavoriteItems() {
 export async function listRecentItems() {
   const db = await getStorage();
   const items = await db.getAllAsync<DatedItem & { folderId: string }>(
-    `SELECT ${itemColumns}, ${dateColumns}, items.folder_id AS folderId ${itemTables}
-     ORDER BY items.created_at DESC, items.id DESC LIMIT 30`,
+    `${recentItemsByLocationCte}
+     SELECT ${itemColumns}, ${dateColumns}, items.folder_id AS folderId ${itemTables}
+     JOIN ranked_items ON ranked_items.id = items.id
+     WHERE ranked_items.position <= 3
+     ORDER BY items.created_at DESC, items.id DESC`,
   );
   return withItemPaths(items);
 }

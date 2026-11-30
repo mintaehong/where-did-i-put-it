@@ -6,13 +6,15 @@ import type { listFavoriteItems } from './db/items';
 import ItemResult from './ItemResult';
 import { colors, screenStyles } from './theme';
 
+type ListedItems = Awaited<ReturnType<typeof listFavoriteItems>>;
+
 export default function HomeItemList({ title, loadItems, emptyTitle, emptyHint }: {
   title: string;
   loadItems: typeof listFavoriteItems;
   emptyTitle: string;
   emptyHint?: string;
 }) {
-  const [items, setItems] = useState<Awaited<ReturnType<typeof listFavoriteItems>>>();
+  const [items, setItems] = useState<ListedItems>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -28,6 +30,14 @@ export default function HomeItemList({ title, loadItems, emptyTitle, emptyHint }
     );
     return () => { active = false; };
   }, [attempt, loadItems]));
+
+  const places = new Map<string | undefined, { name: string; items: ListedItems }>();
+  for (const item of items ?? []) {
+    const root = item.path[0];
+    const group = places.get(root?.id);
+    if (group) group.items.push(item);
+    else places.set(root?.id, { name: root?.name ?? '보관 위치 미확인', items: [item] });
+  }
 
   return (
     <ScrollView contentContainerStyle={screenStyles.content}>
@@ -47,20 +57,25 @@ export default function HomeItemList({ title, loadItems, emptyTitle, emptyHint }
           <Text style={styles.emptyTitle}>{emptyTitle}</Text>
           {emptyHint && <Text style={screenStyles.body}>{emptyHint}</Text>}
         </View>
-      ) : (
-        <View style={styles.list}>
-          {items.map((item, index) => (
-            <View key={item.id} style={index > 0 && styles.divider}>
-              <ItemResult item={item} />
-            </View>
-          ))}
+      ) : [...places].map(([id, group]) => (
+        <View key={id === undefined ? 'unknown' : `place-${id}`} style={styles.group}>
+          <Text accessibilityRole="header" style={styles.placeName}>{group.name}</Text>
+          <View style={styles.list}>
+            {group.items.map((item, index) => (
+              <View key={item.id} style={index > 0 && styles.divider}>
+                <ItemResult item={item} />
+              </View>
+            ))}
+          </View>
         </View>
-      )}
+      ))}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  group: { gap: 8 },
+  placeName: { color: colors.text, fontSize: 18, fontWeight: '700' },
   list: { borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   empty: { gap: 4, padding: 14, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

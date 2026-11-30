@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { colors } from './theme';
 
@@ -12,14 +12,19 @@ function formatDate(value?: string) {
   if (!Number.isNaN(date.getTime())) return dateFormatter.format(date);
 }
 
-export default function ItemDates({ createdAt, updatedAt }: { createdAt?: string; updatedAt?: string }) {
+export default function ItemDates({ createdAt, updatedAt, stacked = false }: {
+  createdAt?: string;
+  updatedAt?: string;
+  stacked?: boolean;
+}) {
+  const { fontScale } = useWindowDimensions();
   const created = formatDate(createdAt);
   const updated = updatedAt !== createdAt ? formatDate(updatedAt) : undefined;
-  if (!created && !updated) return null;
+  if (!created && !updated && !stacked) return null;
   return (
-    <View style={styles.dates}>
-      {created && <Text style={styles.text}>등록일 {created}</Text>}
-      {updated && <Text style={styles.text}>수정일 {updated}</Text>}
+    <View style={stacked ? { minHeight: Math.ceil(17 * fontScale) * 2 + 2, gap: 2 } : styles.dates}>
+      {created && <Text style={styles.text} numberOfLines={stacked ? 1 : undefined}>등록일 {created}</Text>}
+      {updated && <Text style={styles.text} numberOfLines={stacked ? 1 : undefined}>수정일 {updated}</Text>}
     </View>
   );
 }
