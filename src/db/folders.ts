@@ -191,8 +191,8 @@ function discardFolderCover(path: string | null) {
 
 export type FolderContents = { folderCount: number; itemCount: number };
 
-const folderSubtree = `WITH RECURSIVE subtree(id, depth) AS (
-  SELECT id, 0 FROM folders WHERE id = ? AND parent_id IS NOT NULL
+const folderSubtreeFor = (scope: 'root' | 'child') => `WITH RECURSIVE subtree(id, depth) AS (
+  SELECT id, 0 FROM folders WHERE id = ? AND parent_id ${scope === 'root' ? 'IS NULL' : 'IS NOT NULL'}
   UNION ALL
   SELECT child.id, subtree.depth + 1 FROM folders AS child JOIN subtree ON child.parent_id = subtree.id
 )`;
@@ -202,8 +202,17 @@ type FolderDeletion =
   | { status: 'confirm'; contents: FolderContents }
   | { status: 'deleted'; covers: (string | null)[]; photos: (string | null)[] };
 
-export async function deleteChildFolder(id: string, confirmed?: FolderContents) {
+export function deleteChildFolder(id: string, confirmed?: FolderContents) {
+  return deleteFolderSubtree(id, 'child', confirmed);
+}
+
+export function deleteRootFolder(id: string, confirmed?: FolderContents) {
+  return deleteFolderSubtree(id, 'root', confirmed);
+}
+
+async function deleteFolderSubtree(id: string, scope: 'root' | 'child', confirmed?: FolderContents) {
   const db = await getStorage();
+  const folderSubtree = folderSubtreeFor(scope);
   const deletion: { outcome: FolderDeletion } = { outcome: { status: 'unavailable' } };
   await db.withExclusiveTransactionAsync(async (transaction) => {
     const folders = await transaction.getAllAsync<{ id: string; coverPath: string | null }>(

@@ -164,7 +164,7 @@ function HomePlaces() {
                         ) : <StorageIconView icon={placeIconForCover(coverPath)} />}
                       </View>
                       <View style={styles.coverBadge} importantForAccessibility="no-hide-descendants">
-                        <Text style={styles.coverChangeIcon}>↻</Text>
+                        <Text allowFontScaling={false} style={styles.coverChangeIcon}>↻</Text>
                       </View>
                     </Pressable>
                     <View style={styles.placeDetails}>
@@ -366,16 +366,16 @@ const styles = StyleSheet.create({
   placeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   placeMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   placeCover: {
-    width: 62, height: 62, flexShrink: 0, borderRadius: 13, backgroundColor: colors.primarySoft,
+    width: 64, height: 64, flexShrink: 0, borderRadius: 16, backgroundColor: colors.primarySoft,
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   coverImage: { width: '100%', height: '100%' },
   coverBadge: {
-    position: 'absolute', right: -3, bottom: -3, width: 22, height: 22, borderRadius: 11,
-    backgroundColor: colors.primarySoft, borderWidth: 2, borderColor: colors.surface,
+    position: 'absolute', right: 3, bottom: 3, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center',
   },
-  coverChangeIcon: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  coverChangeIcon: { color: colors.text, fontSize: 13, lineHeight: 16, includeFontPadding: false, fontWeight: '700' },
   placeDetails: { flex: 1, minWidth: 0, gap: 3 },
   placeNameRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   placeCount: { color: '#62605C', fontSize: 13 },

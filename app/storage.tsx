@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Button, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import ChildFolders from '../src/ChildFolders';
+import DeleteFolderAction from '../src/DeleteFolderAction';
 import FolderItems from '../src/FolderItems';
 import ItemSearch, { ItemSearchResults } from '../src/ItemSearch';
 import { listRootFolders } from '../src/db/folders';
@@ -73,26 +74,43 @@ export default function StorageScreen() {
           }}
           scrollEventThrottle={16}
         >
-          {selected && roots.length > 1 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${selected.name} 장소 바꾸기`}
-              accessibilityState={{ expanded: showLocations }}
-              onPress={() => {
-                Keyboard.dismiss();
-                setMenuTop(Math.max(4, triggerBottom.current - scrollTop.current + 6));
-              }}
-              onLayout={({ nativeEvent: { layout } }) => { triggerBottom.current = layout.y + layout.height; }}
-              style={({ pressed }) => [styles.locationTrigger, pressed && styles.pressed]}
-            >
-              <Text style={[screenStyles.heading, styles.triggerName]}>{selected.name}</Text>
-              <View style={styles.triggerIcon} importantForAccessibility="no-hide-descendants">
-                <View style={styles.chevron} />
-              </View>
-            </Pressable>
-          ) : (
-            <Text accessibilityRole="header" style={screenStyles.heading}>{selected?.name ?? '보관 장소'}</Text>
-          )}
+          <View style={styles.locationHeader} onLayout={({ nativeEvent: { layout } }) => {
+            triggerBottom.current = layout.y + layout.height;
+          }}>
+            {selected && roots.length > 1 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${selected.name} 장소 바꾸기`}
+                accessibilityState={{ expanded: showLocations }}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setMenuTop(Math.max(4, triggerBottom.current - scrollTop.current + 6));
+                }}
+                style={({ pressed }) => [styles.locationTrigger, pressed && styles.pressed]}
+              >
+                <Text style={[screenStyles.heading, styles.triggerName]}>{selected.name}</Text>
+                <View style={styles.triggerIcon} importantForAccessibility="no-hide-descendants">
+                  <View style={styles.chevron} />
+                </View>
+              </Pressable>
+            ) : (
+              <Text accessibilityRole="header" style={[screenStyles.heading, styles.triggerName]}>{selected?.name ?? '보관 장소'}</Text>
+            )}
+            {selected && (
+              <DeleteFolderAction
+                key={selected.id}
+                root
+                id={selected.id}
+                name={selected.name}
+                coverPath={selected.coverPath}
+                onDeleted={() => {
+                  setResult({ status: 'ready', folders: roots.filter((folder) => folder.id !== selected.id) });
+                  setSearchInput('');
+                  router.dismissTo('/');
+                }}
+              />
+            )}
+          </View>
           {selected && (
             <ItemSearch
               locationName={selected.name}
@@ -180,7 +198,8 @@ const styles = StyleSheet.create({
   searchOverlay: {
     position: 'absolute', left: screenStyles.content.padding, right: screenStyles.content.padding, bottom: 8,
   },
-  locationTrigger: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  locationHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  locationTrigger: { flexShrink: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   triggerName: { flexShrink: 1 },
   triggerIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   chevron: {

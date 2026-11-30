@@ -1,14 +1,14 @@
 import { Link, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import ChildFolders from '../../src/ChildFolders';
-import DeleteConfirmation from '../../src/DeleteConfirmation';
+import DeleteFolderAction from '../../src/DeleteFolderAction';
 import FolderItems from '../../src/FolderItems';
 import FolderCoverSheet from '../../src/FolderCoverSheet';
 import FolderThumbnail from '../../src/FolderThumbnail';
 import EditableName from '../../src/EditableName';
-import { deleteChildFolder, getFolderPath, renameFolder, type FolderContents } from '../../src/db/folders';
+import { getFolderPath, renameFolder } from '../../src/db/folders';
 import { colors, screenStyles } from '../../src/theme';
 
 export default function FolderScreen() {
@@ -97,45 +97,7 @@ function LocationTitle({ id, name, coverPath, children, onCoverSaved, onDeleted 
   onCoverSaved?: (coverPath: string) => void;
   onDeleted?: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
   const [editingCover, setEditingCover] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const [contents, setContents] = useState<FolderContents>();
-  const pending = useRef(false);
-  const included = contents && [
-    contents.folderCount > 0 && `하위 위치 ${contents.folderCount}곳`,
-    contents.itemCount > 0 && `물건 ${contents.itemCount}개`,
-  ].filter(Boolean).join(', ');
-
-  async function confirm() {
-    if (!onDeleted || pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError(false);
-    try {
-      const outcome = contents ? await deleteChildFolder(id, contents) : await deleteChildFolder(id);
-      if (outcome.status === 'deleted') {
-        setConfirming(false);
-        onDeleted();
-        return;
-      }
-      if (outcome.status === 'confirm') setContents(outcome.contents);
-      else setError(true);
-    } catch {
-      setError(true);
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
-  }
-
-  function closeConfirmation() {
-    if (pending.current) return;
-    setConfirming(false);
-    setError(false);
-    setContents(undefined);
-  }
 
   return (
     <View style={styles.titleSection}>
@@ -154,14 +116,7 @@ function LocationTitle({ id, name, coverPath, children, onCoverSaved, onDeleted 
           </Pressable>
         ) : <FolderThumbnail name={name} coverPath={coverPath} />}
         <View style={styles.title}>{children}</View>
-        {onDeleted && (
-          <Pressable accessibilityRole="button" onPress={() => {
-            Keyboard.dismiss();
-            setConfirming(true);
-          }} style={styles.action}>
-            <Text style={styles.deleteLabel}>위치 삭제</Text>
-          </Pressable>
-        )}
+        {onDeleted && <DeleteFolderAction key={id} id={id} name={name} coverPath={coverPath} onDeleted={onDeleted} />}
       </View>
       {editingCover && onCoverSaved && (
         <FolderCoverSheet
@@ -172,21 +127,6 @@ function LocationTitle({ id, name, coverPath, children, onCoverSaved, onDeleted 
             onCoverSaved(nextPath);
             setEditingCover(false);
           }}
-        />
-      )}
-      {onDeleted && (
-        <DeleteConfirmation
-          visible={confirming}
-          title={contents ? `${name} 안의 내용까지 삭제할까요?` : `${name} 위치를 삭제할까요?`}
-          message={included
-            ? `${included} 및 관련 사진이 함께 삭제돼요. 되돌릴 수 없어요.`
-            : coverPath?.startsWith('place-covers/') ? '이 위치의 대표 사진도 함께 삭제돼요.' : undefined}
-          confirmLabel={contents ? '모두 삭제' : error ? '다시 시도' : '위치 삭제 확인'}
-          confirmText={contents ? '모두 삭제' : error ? '다시 시도' : undefined}
-          busy={busy}
-          error={error ? '위치를 삭제하지 못했어요. 다시 시도해 주세요.' : undefined}
-          onCancel={closeConfirmation}
-          onConfirm={confirm}
         />
       )}
     </View>
@@ -207,6 +147,4 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
   },
   editSymbol: { color: '#69511B', fontSize: 14, fontWeight: '700' },
-  action: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 10 },
-  deleteLabel: { color: colors.accent, fontSize: 14, fontWeight: '700' },
 });

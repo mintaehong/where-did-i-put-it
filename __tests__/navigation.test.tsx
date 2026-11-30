@@ -13,7 +13,7 @@ import NewItemScreen from '../app/item/new';
 import RecentScreen from '../app/recent';
 import NewPlaceScreen from '../app/place/new';
 import StorageScreen from '../app/storage';
-import { createChildFolder, createRootFolder, deleteChildFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, updateFolderCover } from '../src/db/folders';
+import { createChildFolder, createRootFolder, deleteChildFolder, deleteRootFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, updateFolderCover } from '../src/db/folders';
 import { askForItems, attachItemPhoto, createItem, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
@@ -136,6 +136,7 @@ jest.mock('../src/db/folders', () => ({
   updateFolderCover: jest.fn(),
   createRootFolder: jest.fn(),
   deleteChildFolder: jest.fn(),
+  deleteRootFolder: jest.fn(),
   renameFolder: jest.fn(async (_id: string, name: string) => { mockBedroomName = name; }),
   listChildFolders: jest.fn(async (id: string) => id === 'home' ? [{ id: 'bedroom', name: mockBedroomName }] : []),
   getFolderPath: async (id: string) => {
@@ -651,6 +652,33 @@ test('물건이 네 개를 넘으면 카드 보기에서 옆으로 넘길 수 �
   expect(screen.getByRole('button', { name: '최근 등록순', selected: true })).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: '이름순' }));
   expect(screen.getAllByRole('link', { name: /^물건 \d/ })[0]).toHaveProp('accessibilityLabel', '물건 1');
+});
+
+test('선택한 보관 장소는 내용 삭제를 확인한 뒤 삭제하고 홈으로 돌아간다', async () => {
+  const home = { id: 'home', name: '우리 집' };
+  const office = { id: 'office', name: '회사' };
+  const contents = { folderCount: 1, itemCount: 2 };
+  jest.mocked(listRootFolders).mockResolvedValue([home, office]);
+  jest.mocked(deleteRootFolder)
+    .mockResolvedValueOnce({ status: 'confirm', contents })
+    .mockResolvedValueOnce({ status: 'deleted' });
+  await renderRouter({ _layout: RootLayout, index: HomeScreen, storage: StorageScreen }, {
+    initialUrl: '/storage?locationId=office',
+  });
+
+  await fireEvent.press(await screen.findByRole('button', { name: '장소 삭제' }));
+  expect(screen.getByRole('header', { name: '회사 장소를 삭제할까요?' })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '장소 삭제 확인' }));
+  expect(deleteRootFolder).toHaveBeenCalledTimes(1);
+  expect(deleteRootFolder).toHaveBeenLastCalledWith('office');
+  expect(await screen.findByText(/하위 위치 1곳, 물건 2개/)).toBeOnTheScreen();
+
+  jest.mocked(listRootFolders).mockResolvedValue([home]);
+  await fireEvent.press(screen.getByRole('button', { name: '모두 삭제' }));
+  expect(deleteRootFolder).toHaveBeenLastCalledWith('office', contents);
+  expect(screen).toHavePathname('/');
+  expect(await screen.findByRole('link', { name: '우리 집' })).toBeOnTheScreen();
+  expect(screen.queryByRole('link', { name: '회사' })).toBeNull();
 });
 
 test('내용이 남은 위치는 취소할 수 있고 두 번째 확인 뒤 함께 삭제된다', async () => {
