@@ -219,8 +219,7 @@ function HomePlaces() {
                     <RecentPreviews items={previews} />
                   ) : recentItems !== undefined && (
                     <View style={styles.emptyPlace}>
-                      <ParcelMark />
-                      <Text style={styles.emptyText}>아직 보관한 물건이 없어요.</Text>
+                      <Text style={styles.emptyText}>아직 물건이 없어요.</Text>
                       <Link href={{ pathname: '/item/new', params: { folderId: place.id } }} asChild>
                         <Pressable accessibilityRole="link" accessibilityLabel={place.name + '에 물건 추가'} style={styles.addItem}>
                           <Text style={styles.addItemLabel}>+ 물건 추가</Text>
@@ -273,7 +272,7 @@ function RecentPreviews({ items }: { items: Awaited<ReturnType<typeof listRecent
           <View key={item.id} style={styles.previewSlot}>
             <Link href={{ pathname: '/item/[id]', params: { id: item.id } }} asChild>
               <Pressable accessibilityRole="link" accessibilityLabel={item.name} style={styles.previewItem}>
-                <View style={[styles.previewMedia, !item.photoPath && styles.previewPlaceholder]}>
+                <View style={styles.previewMedia}>
                   {item.photoPath ? (
                     <Image source={{ uri: itemPhotoUri(item.photoPath) }} resizeMode="cover" style={styles.previewPhoto} />
                   ) : (
@@ -346,7 +345,7 @@ const styles = StyleSheet.create({
   placeList: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#E0DFDB' },
   placeRow: {
     gap: 16,
-    paddingVertical: 14,
+    paddingVertical: 18,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: '#E0DFDB',
   },
@@ -374,24 +373,23 @@ const styles = StyleSheet.create({
   },
   placeArrow: { color: '#242422', fontSize: 25 },
   arrowButton: { width: 44, flexShrink: 0, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  recent: { gap: 10 },
-  recentHeading: { color: '#242422', fontSize: 15, fontWeight: '800' },
-  previews: { flexDirection: 'row', gap: 10 },
-  previewSlot: { flex: 1, minWidth: 0, maxWidth: '32%' },
-  previewItem: { gap: 6 },
-  previewMedia: { aspectRatio: 1, borderRadius: 12, backgroundColor: '#F2F0ED', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
-  previewPlaceholder: { backgroundColor: colors.primarySoft },
+  recent: { gap: 8 },
+  recentHeading: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  previews: { flexDirection: 'row', marginHorizontal: -4 },
+  previewSlot: { width: '33.333%', minWidth: 0, paddingHorizontal: 4 },
+  previewItem: { borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', backgroundColor: colors.surface },
+  previewMedia: { aspectRatio: 1.25, backgroundColor: '#F4F2EE', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   previewPhoto: { width: '100%', height: '100%' },
-  previewName: { width: '100%', textAlign: 'center', color: '#464541', fontSize: 13 },
+  previewName: { textAlign: 'center', color: colors.text, fontSize: 13, fontWeight: '600', paddingHorizontal: 6, paddingVertical: 7 },
   extraPreview: { position: 'absolute', right: 2, bottom: 2, maxWidth: '95%', paddingHorizontal: 3, borderRadius: 5, backgroundColor: '#35483E' },
   extraLabel: { color: colors.surface, fontSize: 10, fontWeight: '700' },
   folderSummary: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   folderMark: { width: 14, height: 11, borderWidth: 1.3, borderColor: '#77746F', borderRadius: 2 },
   folderNames: { flexShrink: 1, color: '#62605C', fontSize: 13 },
-  emptyPlace: { alignItems: 'center', gap: 8, paddingVertical: 5 },
-  emptyText: { color: '#62605C', textAlign: 'center', fontSize: 14 },
-  addItem: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24, borderWidth: 1, borderColor: '#F1D684', backgroundColor: '#FFF9E6' },
-  addItemLabel: { color: '#242422', fontSize: 14, fontWeight: '700' },
+  emptyPlace: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#F7F6F3' },
+  emptyText: { flexShrink: 1, color: colors.muted, fontSize: 13 },
+  addItem: { minHeight: 44, minWidth: 44, flexShrink: 1, justifyContent: 'center' },
+  addItemLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
   sectionTitle: {
     color: '#242422',
     fontSize: 20,
