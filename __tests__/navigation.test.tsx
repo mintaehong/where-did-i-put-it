@@ -11,6 +11,7 @@ import HomeScreen from '../app/index';
 import ItemScreen from '../app/item/[id]';
 import NewItemScreen from '../app/item/new';
 import RecentScreen from '../app/recent';
+import NewPlaceScreen from '../app/place/new';
 import StorageScreen from '../app/storage';
 import { createChildFolder, createRootFolder, deleteChildFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, updateChildFolderCover } from '../src/db/folders';
 import { askForItems, attachItemPhoto, createItem, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
@@ -776,24 +777,29 @@ test('홈의 장소를 누르면 해당 장소가 선택된 보관함을 연다'
 
 test('홈에서 장소를 추가하고 새 카드로 해당 보관함을 연다', async () => {
   const home = { id: 'home', name: '우리 집' };
-  const office = { id: 'office', name: '회사', coverPath: null };
+  const office = { id: 'office', name: '회사', coverPath: 'icon:office' };
   jest.mocked(listRootFolders).mockResolvedValue([home]);
   jest.mocked(createRootFolder).mockResolvedValueOnce(office);
-  await renderRouter({ index: HomeScreen, storage: StorageScreen });
+  await renderRouter({ index: HomeScreen, storage: StorageScreen, 'place/new': NewPlaceScreen });
 
-  await fireEvent.press(await screen.findByRole('button', { name: '보관 위치 추가' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '장소 추가' }));
+  expect(screen).toHavePathname('/place/new');
   expect(screen.getByRole('button', { name: '장소 저장' })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText('장소 이름'), ' 회사 ');
+  expect(screen.getByRole('button', { name: '장소 저장' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: '회사 아이콘' }));
+  expect(screen.getByRole('button', { name: '장소 저장' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '이미지 제거' })).toBeNull();
+  jest.mocked(listRootFolders).mockResolvedValue([home, office]);
   await fireEvent.press(screen.getByRole('button', { name: '장소 저장' }));
-  expect(createRootFolder).toHaveBeenCalledWith('회사');
+  expect(createRootFolder).toHaveBeenCalledWith('회사', { icon: 'office' });
   expect(screen).toHavePathname('/');
   const card = await screen.findByRole('link', { name: '회사' });
-  jest.mocked(listRootFolders).mockResolvedValue([home, office]);
   await fireEvent.press(card);
   expect(await screen.findByRole('button', { name: '회사 장소 바꾸기' })).toBeOnTheScreen();
 });
 
-test('장소 추가에서 기본 커버를 고르고 카메라 사진으로 바꿔 저장한다', async () => {
+test('장소 추가에서 기본 아이콘을 고르고 카메라 사진으로 바꿔 저장한다', async () => {
   const asset = { uri: 'file:///cache/office.jpg', width: 100, height: 100 };
   jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집', coverPath: null }]);
   jest.mocked(requestCameraPermissionsAsync).mockResolvedValueOnce({
@@ -801,14 +807,20 @@ test('장소 추가에서 기본 커버를 고르고 카메라 사진으로 바�
   });
   jest.mocked(launchCameraAsync).mockResolvedValueOnce({ canceled: false, assets: [asset] });
   jest.mocked(createRootFolder).mockResolvedValueOnce({ id: 'office', name: '회사', coverPath: 'place-covers/office.jpg' });
-  await renderRouter({ index: HomeScreen });
+  await renderRouter({ index: HomeScreen, 'place/new': NewPlaceScreen });
 
-  await fireEvent.press(await screen.findByRole('button', { name: '장소 추가' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '보관 장소 목록에서 장소 추가' }));
   await fireEvent.changeText(screen.getByLabelText('장소 이름'), '회사');
-  await fireEvent.press(screen.getByRole('button', { name: '사무실 커버' }));
-  expect(screen.getByRole('button', { name: '사무실 커버', selected: true })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '회사 아이콘' }));
+  expect(screen.getByRole('button', { name: '회사 아이콘', selected: true })).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: '사진 찍기' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '사진을 대표 이미지로 사용' }));
   await fireEvent.press(screen.getByRole('button', { name: '사진 찍기' }));
   expect(await screen.findByLabelText('선택한 장소 사진')).toHaveProp('source', { uri: asset.uri });
+  jest.mocked(listRootFolders).mockResolvedValue([
+    { id: 'home', name: '우리 집', coverPath: null },
+    { id: 'office', name: '회사', coverPath: 'place-covers/office.jpg' },
+  ]);
   await fireEvent.press(screen.getByRole('button', { name: '장소 저장' }));
   expect(createRootFolder).toHaveBeenLastCalledWith('회사', { photo: asset });
   expect(await screen.findByRole('link', { name: '회사' })).toBeOnTheScreen();

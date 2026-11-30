@@ -1,27 +1,26 @@
-import { Link, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Link, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import EditableName from '../src/EditableName';
 import ParcelMark from '../src/ParcelMark';
-import { createRootFolder, listRootChildFolders, listRootFolders, renameFolder } from '../src/db/folders';
+import { listRootChildFolders, listRootFolders, renameFolder } from '../src/db/folders';
 import { listRecentItemsByLocation } from '../src/db/items';
 import { itemPhotoUri } from '../src/itemPhotoFiles';
-import { pickItemPhoto } from '../src/pickItemPhoto';
-import { placeCoverImage, placeCovers, type PlaceCover } from '../src/placeCovers';
+import { placeIconForCover } from '../src/placeCovers';
+import StorageIconView from '../src/StorageIconView';
 import TabSlide from '../src/TabSlide';
 import { colors, screenStyles } from '../src/theme';
 
 export default function HomeScreen() {
   const { width, fontScale } = useWindowDimensions();
-  const homeScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const showButtonLabel = width >= 370 && fontScale <= 1.2;
 
   return (
     <TabSlide>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-        <ScrollView ref={homeScroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.wordmark}>
             <Image source={require('../assets/app-logo-header.png')} resizeMode="contain" style={styles.logo} />
             <Text accessibilityRole="header" style={styles.heading}>어디 뒀지?</Text>
@@ -40,26 +39,19 @@ export default function HomeScreen() {
               </View>
             </Pressable>
           </Link>
-          <HomePlaces revealPlaces={(y) => homeScroll.current?.scrollTo({ y, animated: true })} />
+          <HomePlaces />
         </ScrollView>
       </SafeAreaView>
     </TabSlide>
   );
 }
 
-function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
+function HomePlaces() {
+  const router = useRouter();
   const [places, setPlaces] = useState<Awaited<ReturnType<typeof listRootFolders>> | null>();
   const [recentItems, setRecentItems] = useState<Awaited<ReturnType<typeof listRecentItemsByLocation>>>();
   const [childFolders, setChildFolders] = useState<Awaited<ReturnType<typeof listRootChildFolders>>>([]);
   const [attempt, setAttempt] = useState(0);
-  const [newLocation, setNewLocation] = useState<string>();
-  const [cover, setCover] = useState<PlaceCover>();
-  const [picking, setPicking] = useState(false);
-  const [coverError, setCoverError] = useState<string>();
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  const pending = useRef(false);
-  const placesTop = useRef(0);
   const [editingId, setEditingId] = useState<string>();
   const editingPlace = places?.find((place) => place.id === editingId);
 
@@ -80,47 +72,6 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
     return () => { active = false; };
   }, [attempt]));
 
-  async function chooseCover(source: 'camera' | 'album') {
-    if (pending.current) return;
-    pending.current = true;
-    setPicking(true);
-    setCoverError(undefined);
-    try {
-      const photo = await pickItemPhoto(source);
-      if (photo) setCover({ photo });
-    } catch (error) {
-      setCoverError(error instanceof Error ? error.message : '사진을 열지 못했어요.');
-    } finally {
-      pending.current = false;
-      setPicking(false);
-    }
-  }
-
-  function resetPlaceForm() {
-    setNewLocation(undefined);
-    setCover(undefined);
-    setCoverError(undefined);
-    setSaveError(false);
-  }
-
-  async function saveLocation() {
-    const name = newLocation?.trim();
-    if (!name || pending.current) return;
-    pending.current = true;
-    setSaving(true);
-    setSaveError(false);
-    try {
-      const folder = cover ? await createRootFolder(name, cover) : await createRootFolder(name);
-      setPlaces((previous) => [...(previous ?? []), folder]);
-      resetPlaceForm();
-    } catch {
-      setSaveError(true);
-    } finally {
-      pending.current = false;
-      setSaving(false);
-    }
-  }
-
   return (
     <>
       <View style={styles.shortcuts}>
@@ -137,15 +88,12 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
           </Link>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="보관 위치 추가"
+            accessibilityLabel="장소 추가"
             disabled={!Array.isArray(places) || Boolean(editingPlace)}
             style={styles.shortcutCell}
-            onPress={() => {
-              setNewLocation((previous) => previous ?? '');
-              revealPlaces(placesTop.current);
-            }}
+            onPress={() => router.push('/place/new')}
           >
-            <ShortcutFace label="보관 위치 추가" icon={
+            <ShortcutFace label="장소 추가" icon={
               <View style={styles.shortcutFolder}>
                 <View style={styles.shortcutFolderTab} />
                 <View style={styles.shortcutFolderBody} />
@@ -166,88 +114,15 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
           </Link>
         </View>
       </View>
-      <View style={styles.places} onLayout={(event) => { placesTop.current = event.nativeEvent.layout.y; }}>
+      <View style={styles.places}>
         <View style={styles.placeHeader}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>보관 장소</Text>
-          {Array.isArray(places) && newLocation === undefined && !editingPlace && (
-            <Pressable accessibilityRole="button" accessibilityLabel="장소 추가" onPress={() => setNewLocation('')} style={styles.action}>
+          {Array.isArray(places) && !editingPlace && (
+            <Pressable accessibilityRole="button" accessibilityLabel="보관 장소 목록에서 장소 추가" onPress={() => router.push('/place/new')} style={styles.action}>
               <Text style={styles.addLabel}>+ 장소 추가</Text>
             </Pressable>
           )}
         </View>
-        {newLocation !== undefined && (
-          <View style={styles.form}>
-            <Text style={styles.addLabel}>새 보관 장소</Text>
-            <TextInput
-              accessibilityLabel="장소 이름"
-              placeholder="예: 회사"
-              autoFocus
-              editable={!saving}
-              value={newLocation}
-              onChangeText={setNewLocation}
-              onSubmitEditing={saveLocation}
-              returnKeyType="done"
-              style={styles.input}
-            />
-            <Text style={styles.addLabel}>장소 커버 · 선택</Text>
-            <View style={styles.coverChoices}>
-              {placeCovers.map((preset) => {
-                const selected = cover && 'preset' in cover && cover.preset === preset.id;
-                return (
-                  <Pressable
-                    key={preset.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={preset.name + ' 커버'}
-                    accessibilityState={{ selected: Boolean(selected) }}
-                    disabled={picking || saving}
-                    onPress={() => {
-                      setCover({ preset: preset.id });
-                      setCoverError(undefined);
-                    }}
-                    style={[styles.coverChoice, selected && styles.selectedCoverChoice]}
-                  >
-                    <Image source={preset.image} style={styles.coverChoiceImage} resizeMode="cover" />
-                    <Text style={styles.coverChoiceLabel}>{preset.name}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {cover && 'photo' in cover && (
-              <Image accessible accessibilityLabel="선택한 장소 사진" source={{ uri: cover.photo.uri }} style={styles.coverChoiceImage} />
-            )}
-            <View style={styles.coverChoices}>
-              <Pressable accessibilityRole="button" disabled={picking || saving} onPress={() => chooseCover('camera')} style={styles.action}>
-                <Text style={styles.addLabel}>사진 찍기</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" disabled={picking || saving} onPress={() => chooseCover('album')} style={styles.action}>
-                <Text style={styles.addLabel}>앨범에서 선택</Text>
-              </Pressable>
-              {cover && (
-                <Pressable accessibilityRole="button" disabled={picking || saving} onPress={() => {
-                  setCover(undefined);
-                  setCoverError(undefined);
-                }} style={styles.action}>
-                  <Text style={styles.addLabel}>커버 제거</Text>
-                </Pressable>
-              )}
-            </View>
-            {coverError && <Text accessibilityRole="alert" style={screenStyles.body}>{coverError}</Text>}
-            {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>장소를 저장하지 못했어요. 다시 시도해 주세요.</Text>}
-            <View style={styles.formActions}>
-              <Pressable accessibilityRole="button" disabled={picking || saving} onPress={resetPlaceForm} style={styles.action}>
-                <Text style={styles.addLabel}>취소</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={picking || saving || !newLocation.trim()}
-                onPress={saveLocation}
-                style={[styles.action, styles.save, (picking || saving || !newLocation.trim()) && styles.disabled]}
-              >
-                <Text style={styles.saveLabel}>장소 저장</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
         {places === undefined ? (
           <ActivityIndicator accessibilityLabel="보관 장소 불러오는 중" />
         ) : places === null ? (
@@ -265,7 +140,7 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
               const folders = childFolders.filter((folder) => folder.locationId === place.id);
               const previews = recentItems?.filter((item) => item.locationId === place.id) ?? [];
               const itemCount = previews[0]?.itemCount ?? 0;
-              const coverImage = placeCoverImage(place.coverPath);
+              const coverPath = place.coverPath;
               return (
                 <View key={place.id} style={styles.placeRow} testID="home-place-row">
                   {editingId === place.id ? (
@@ -289,7 +164,9 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
                     <>
                       <View style={styles.placeMain}>
                         <View style={styles.placeCover} importantForAccessibility="no-hide-descendants">
-                          <Image source={coverImage} resizeMode="cover" style={styles.coverImage} />
+                          {coverPath?.startsWith('place-covers/') ? (
+                            <Image source={{ uri: itemPhotoUri(coverPath) }} resizeMode="cover" style={styles.coverImage} />
+                          ) : <StorageIconView icon={placeIconForCover(coverPath)} />}
                         </View>
                         <View style={styles.placeDetails}>
                           <View style={styles.placeNameRow}>
@@ -299,7 +176,7 @@ function HomePlaces({ revealPlaces }: { revealPlaces: (y: number) => void }) {
                             <Pressable
                               accessibilityRole="button"
                               accessibilityLabel={place.name + ' 이름 변경'}
-                              disabled={newLocation !== undefined || Boolean(editingPlace)}
+                              disabled={Boolean(editingPlace)}
                               onPress={() => setEditingId(place.id)}
                               style={styles.editPlace}
                             >
@@ -450,7 +327,8 @@ const styles = StyleSheet.create({
   placeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   placeMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   placeCover: {
-    width: 62, height: 62, flexShrink: 0, borderRadius: 13, backgroundColor: '#F3F0EB', overflow: 'hidden',
+    width: 62, height: 62, flexShrink: 0, borderRadius: 13, backgroundColor: colors.primarySoft,
+    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   coverImage: { width: '100%', height: '100%' },
   placeDetails: { flex: 1, minWidth: 0, gap: 3 },
@@ -494,16 +372,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   addLabel: { color: '#2D6654', fontSize: 14, fontWeight: '700' },
-  form: { gap: 8, padding: 14, backgroundColor: '#EAF2EA', borderRadius: 14 },
-  coverChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  coverChoice: { alignItems: 'center', gap: 4, padding: 5, borderWidth: 1, borderColor: 'transparent', borderRadius: 10 },
-  selectedCoverChoice: { backgroundColor: colors.surface, borderColor: '#2D6654' },
-  coverChoiceImage: { width: 48, height: 48, borderRadius: 8 },
-  coverChoiceLabel: { color: colors.muted, fontSize: 11 },
-  input: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.surface, color: colors.text, fontSize: 16 },
-  formActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
   action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10 },
-  save: { backgroundColor: '#2D6654' },
-  disabled: { opacity: 0.5 },
-  saveLabel: { color: colors.surface, fontWeight: '700' },
 });

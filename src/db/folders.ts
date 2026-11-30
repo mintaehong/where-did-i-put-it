@@ -120,20 +120,18 @@ export function createChildFolder(parentId: string, name: string, cover: FolderC
   return createFolder(parentId, name, cover);
 }
 
-export function createRootFolder(name: string, cover?: PlaceCover) {
+export function createRootFolder(name: string, cover: PlaceCover) {
   return createFolder(null, name, cover);
 }
 
-async function createFolder(parentId: string | null, name: string, cover?: PlaceCover | FolderCover) {
+async function createFolder(parentId: string | null, name: string, cover: PlaceCover | FolderCover) {
   const folder = { id: randomUUID(), name: name.trim() };
   if (!folder.name) throw new Error('폴더 이름을 입력해 주세요.');
 
   const db = await getStorage();
   const now = new Date().toISOString();
-  const saved = cover && 'photo' in cover ? await copyItemPhoto(cover.photo, folder.id, 'place-covers') : undefined;
-  const coverPath = cover && 'icon' in cover ? `icon:${cover.icon}`
-    : cover && 'preset' in cover ? `preset:${cover.preset}`
-      : saved?.relativePath ?? null;
+  const saved = 'photo' in cover ? await copyItemPhoto(cover.photo, folder.id, 'place-covers') : undefined;
+  const coverPath = 'icon' in cover ? `icon:${cover.icon}` : saved?.relativePath ?? null;
   try {
     await db.runAsync(
       'INSERT INTO folders (id, parent_id, name, created_at, updated_at, cover_path) VALUES (?, ?, ?, ?, ?, ?)',

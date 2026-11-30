@@ -1,10 +1,14 @@
 import { StyleSheet, View } from 'react-native';
 
-import type { StorageIcon } from './placeCovers';
+import type { PlaceIcon, StorageIcon } from './placeCovers';
 
-type Shape = readonly [left: number, top: number, width: number, height: number, outline?: true];
+type Shape = readonly [left: number, top: number, width: number, height: number, outline?: true, rotation?: string];
 
-const shapes: Record<StorageIcon, readonly Shape[]> = {
+const shapes: Record<StorageIcon | PlaceIcon, readonly Shape[]> = {
+  home: [[6, 13, 20, 14, true], [3, 9, 16, 1.5, undefined, '-38deg'], [13, 9, 16, 1.5, undefined, '38deg'], [13, 19, 6, 8, true]],
+  office: [[7, 3, 18, 25, true], [11, 8, 3, 3], [18, 8, 3, 3], [11, 14, 3, 3], [18, 14, 3, 3], [13, 21, 6, 7, true]],
+  school: [[4, 13, 24, 14, true], [11, 8, 10, 19, true], [15, 3, 2, 5], [16, 3, 6, 2], [7, 17, 3, 3], [22, 17, 3, 3], [14, 21, 4, 6, true]],
+  warehouse: [[4, 12, 24, 15, true], [2, 8, 16, 1.5, undefined, '-26deg'], [14, 8, 16, 1.5, undefined, '26deg'], [9, 16, 14, 11, true], [10, 20, 12, 1.5], [10, 23, 12, 1.5]],
   desk: [[3, 9, 26, 3], [6, 12, 2, 14], [24, 12, 2, 14], [16, 12, 8, 8, true], [18, 15, 4, 1.5]],
   drawer: [[4, 5, 24, 22, true], [5, 15, 22, 1.5], [13, 10, 6, 2], [13, 20, 6, 2]],
   room: [[7, 3, 18, 25, true], [11, 7, 10, 20, true], [17, 17, 2, 2], [5, 27, 22, 2]],
@@ -13,11 +17,14 @@ const shapes: Record<StorageIcon, readonly Shape[]> = {
   cabinet: [[4, 8, 24, 18, true], [15, 9, 2, 16], [11, 15, 2, 4], [19, 15, 2, 4], [7, 25, 2, 4], [23, 25, 2, 4]],
 };
 
-export default function StorageIconView({ icon }: { icon: StorageIcon }) {
+export default function StorageIconView({ icon }: { icon: StorageIcon | PlaceIcon }) {
   return (
     <View style={styles.canvas} accessible={false} importantForAccessibility="no-hide-descendants">
-      {shapes[icon].map(([left, top, width, height, outline], index) => (
-        <View key={index} style={[styles.shape, outline ? styles.outline : styles.fill, { left, top, width, height }]} />
+      {shapes[icon].map(([left, top, width, height, outline, rotation], index) => (
+        <View key={index} style={[
+          styles.shape, outline ? styles.outline : styles.fill, { left, top, width, height },
+          rotation && { transform: [{ rotate: rotation }] },
+        ]} />
       ))}
     </View>
   );

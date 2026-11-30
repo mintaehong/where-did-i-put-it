@@ -1,14 +1,14 @@
-import { itemPhotoUri, type SelectedPhoto } from './itemPhotoFiles';
+import type { SelectedPhoto } from './itemPhotoFiles';
 
-const defaultPlaceCover = require('../assets/place-storage.jpg');
-
-export const placeCovers = [
-  { id: 'home', name: '집', image: require('../assets/place-home.jpg') },
-  { id: 'office', name: '사무실', image: require('../assets/place-office.jpg') },
-  { id: 'storage', name: '보관 상자', image: defaultPlaceCover },
+export const placeIcons = [
+  { id: 'home', name: '집' },
+  { id: 'office', name: '회사' },
+  { id: 'school', name: '학교' },
+  { id: 'warehouse', name: '창고' },
 ] as const;
 
-export type PlaceCover = { preset: typeof placeCovers[number]['id'] } | { photo: SelectedPhoto };
+export type PlaceIcon = typeof placeIcons[number]['id'];
+export type PlaceCover = { icon: PlaceIcon } | { photo: SelectedPhoto };
 
 export const storageIcons = [
   { id: 'desk', name: '책상' },
@@ -26,7 +26,8 @@ export function storageIconForCover(path?: string | null): StorageIcon {
   return storageIcons.find(({ id }) => path === `icon:${id}`)?.id ?? 'drawer';
 }
 
-export function placeCoverImage(path?: string | null) {
-  if (path?.startsWith('place-covers/')) return { uri: itemPhotoUri(path) };
-  return placeCovers.find((cover) => `preset:${cover.id}` === path)?.image ?? defaultPlaceCover;
+export function placeIconForCover(path?: string | null): PlaceIcon {
+  if (path === 'preset:home') return 'home';
+  if (path === 'preset:office') return 'office';
+  return placeIcons.find(({ id }) => path === `icon:${id}`)?.id ?? 'warehouse';
 }
