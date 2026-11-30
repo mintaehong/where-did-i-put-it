@@ -52,7 +52,7 @@ function HomePlaces() {
   const shortcutCellStyle = StyleSheet.flatten([styles.shortcutCell, { height: Math.max(86, 50 + 36 * fontScale) }]);
   const [places, setPlaces] = useState<Awaited<ReturnType<typeof listRootFolders>> | null>();
   const [recentItems, setRecentItems] = useState<Awaited<ReturnType<typeof listRecentItemsByLocation>>>();
-  const [childFolders, setChildFolders] = useState<Awaited<ReturnType<typeof listRootChildFolders>>>([]);
+  const [childFolders, setChildFolders] = useState<Awaited<ReturnType<typeof listRootChildFolders>>>();
   const [attempt, setAttempt] = useState(0);
   const [editingId, setEditingId] = useState<string>();
   const [coverId, setCoverId] = useState<string>();
@@ -71,7 +71,7 @@ function HomePlaces() {
     );
     listRootChildFolders().then(
       (rows) => { if (active) setChildFolders(rows); },
-      () => { if (active) setChildFolders([]); },
+      () => { if (active) setChildFolders(undefined); },
     );
     return () => { active = false; };
   }, [attempt]));
@@ -145,9 +145,11 @@ function HomePlaces() {
         ) : (
           <View style={styles.placeList}>
             {places.map((place) => {
-              const folders = childFolders.filter((folder) => folder.locationId === place.id);
+              const folders = childFolders?.filter((folder) => folder.locationId === place.id) ?? [];
               const previews = recentItems?.filter((item) => item.locationId === place.id) ?? [];
               const itemCount = previews[0]?.itemCount ?? 0;
+              const spaceNames = folders.slice(0, 2).map((folder) => folder.name).join(' · ');
+              const moreSpaces = folders.length - 2;
               const coverPath = place.coverPath;
               return (
                 <View key={place.id} style={styles.placeRow} testID="home-place-row">
@@ -198,27 +200,25 @@ function HomePlaces() {
                               onPress={() => setEditingId(place.id)}
                               style={styles.editPlace}
                             >
-                              <Text style={styles.editIcon}>✎</Text>
+                              <Text allowFontScaling={false} style={styles.editIcon}>✎</Text>
                             </Pressable>
+                            <Link href={{ pathname: '/storage', params: { locationId: place.id } }} asChild>
+                              <Pressable accessibilityRole="link" accessibilityLabel={place.name + ' 열기'} style={styles.arrowButton}>
+                                <Text style={styles.placeArrow}>›</Text>
+                              </Pressable>
+                            </Link>
                           </>
                         )}
                       </View>
                       {recentItems !== undefined && <Text style={styles.placeCount}>물건 {itemCount}개</Text>}
                       {folders.length > 0 && (
-                        <View style={styles.folderSummary}>
-                          <View style={styles.folderMark} importantForAccessibility="no" />
-                          <Text numberOfLines={1} style={styles.folderNames}>
-                            {folders.slice(0, 3).map((folder) => folder.name).join('  ·  ')}
-                            {folders.length > 3 ? `  +${folders.length - 3}` : ''}
-                          </Text>
+                        <View style={styles.placeSpaces} accessible accessibilityLabel={`보관 공간 ${spaceNames}${moreSpaces > 0 ? ` 외 ${moreSpaces}곳` : ''}`}>
+                          <View style={styles.spacePin} importantForAccessibility="no" />
+                          <Text numberOfLines={1} style={styles.spaceNames}>{spaceNames}</Text>
+                          {moreSpaces > 0 && <Text style={styles.placeCount}>+{moreSpaces}</Text>}
                         </View>
                       )}
                     </View>
-                    <Link href={{ pathname: '/storage', params: { locationId: place.id } }} asChild>
-                      <Pressable accessibilityRole="link" accessibilityLabel={place.name + ' 열기'} style={styles.arrowButton}>
-                        <Text style={styles.placeArrow}>›</Text>
-                      </Pressable>
-                    </Link>
                   </View>
                   {previews.length > 0 ? (
                     <RecentPreviews items={previews} />
@@ -371,22 +371,28 @@ const styles = StyleSheet.create({
   },
   coverImage: { width: '100%', height: '100%' },
   coverBadge: {
-    position: 'absolute', right: 3, bottom: 3, width: 20, height: 20, borderRadius: 10,
+    position: 'absolute', right: 3, bottom: 3, width: 18, height: 18, borderRadius: 9,
     backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center',
   },
-  coverChangeIcon: { color: colors.text, fontSize: 13, lineHeight: 16, includeFontPadding: false, fontWeight: '700' },
+  coverChangeIcon: { color: colors.text, fontSize: 12, lineHeight: 15, includeFontPadding: false, fontWeight: '700' },
   placeDetails: { flex: 1, minWidth: 0, gap: 3 },
   placeNameRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   placeCount: { color: '#62605C', fontSize: 13 },
+  placeSpaces: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  spacePin: {
+    width: 9, height: 9, borderWidth: 1.3, borderColor: colors.muted,
+    borderRadius: 5, borderBottomRightRadius: 1, transform: [{ rotate: '45deg' }],
+  },
+  spaceNames: { flexShrink: 1, color: colors.muted, fontSize: 13 },
   editPlace: { minWidth: 44, minHeight: 44, marginVertical: -7, justifyContent: 'center', alignItems: 'center' },
-  editIcon: { color: '#474541', fontSize: 17 },
+  editIcon: { color: colors.muted, fontSize: 15 },
   placeEditor: { flex: 1, minWidth: 0 },
   placeName: {
-    flexShrink: 1, color: '#242422', fontSize: 19, fontWeight: '800',
+    flexShrink: 1, color: colors.text, fontSize: 20, fontWeight: '800',
   },
   placeArrow: { color: '#242422', fontSize: 25 },
-  arrowButton: { width: 44, flexShrink: 0, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  arrowButton: { marginLeft: 'auto', marginVertical: -7, width: 44, flexShrink: 0, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   recent: { gap: 8 },
   recentHeading: { color: colors.text, fontSize: 14, fontWeight: '700' },
   previews: { flexDirection: 'row', marginHorizontal: -4 },
@@ -397,9 +403,6 @@ const styles = StyleSheet.create({
   previewName: { textAlign: 'center', color: colors.text, fontSize: 13, fontWeight: '600', paddingHorizontal: 6, paddingVertical: 7 },
   extraPreview: { position: 'absolute', right: 2, bottom: 2, maxWidth: '95%', paddingHorizontal: 3, borderRadius: 5, backgroundColor: '#35483E' },
   extraLabel: { color: colors.surface, fontSize: 10, fontWeight: '700' },
-  folderSummary: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  folderMark: { width: 14, height: 11, borderWidth: 1.3, borderColor: '#77746F', borderRadius: 2 },
-  folderNames: { flexShrink: 1, color: '#62605C', fontSize: 13 },
   emptyPlace: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#F7F6F3' },
   emptyText: { flexShrink: 1, color: colors.muted, fontSize: 13 },
   addItem: { minHeight: 44, minWidth: 44, flexShrink: 1, justifyContent: 'center' },

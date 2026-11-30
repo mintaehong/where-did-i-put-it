@@ -21,6 +21,7 @@ export default function NewPlaceScreen() {
   const [saving, setSaving] = useState(false);
   const [photoError, setPhotoError] = useState<string>();
   const [saveError, setSaveError] = useState(false);
+  const nameEdited = useRef(false);
   const pending = useRef(false);
   const photoMenu = useCoverPhotoMenu();
   const photoUri = cover && 'photo' in cover ? cover.photo.uri : undefined;
@@ -71,6 +72,7 @@ export default function NewPlaceScreen() {
       Keyboard.dismiss();
       router.dismissTo('/');
     } else {
+      nameEdited.current = false;
       setName('');
       setCover(undefined);
       pending.current = false;
@@ -94,7 +96,10 @@ export default function NewPlaceScreen() {
               placeholder="예: 회사"
               placeholderTextColor={colors.muted}
               value={name}
-              onChangeText={setName}
+              onChangeText={(value) => {
+                nameEdited.current = true;
+                setName(value);
+              }}
               onSubmitEditing={save}
               editable={!busy}
               returnKeyType="done"
@@ -118,6 +123,7 @@ export default function NewPlaceScreen() {
                     disabled={busy}
                     onPress={() => {
                       setCover({ icon: id });
+                      if (!nameEdited.current) setName(iconName);
                       setPhotoError(undefined);
                     }}
                     style={[styles.iconOption, selected && styles.selected]}

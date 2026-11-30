@@ -721,7 +721,11 @@ test('홈에서 최근 물건이 장소별로 보이고 상세에서 돌아오�
   const item = { id: 'watch', name: '시계', photoPath: 'images/watch.jpg', locationId: 'home', itemCount: 2 };
   const pen = { id: 'pen', name: '볼펜', photoPath: null, locationId: 'office', itemCount: 1 };
   jest.mocked(listRootFolders).mockResolvedValue([home, { id: 'office', name: '회사' }, { id: 'warehouse', name: '창고' }]);
-  jest.mocked(listRootChildFolders).mockResolvedValueOnce([{ id: 'bedroom', name: '안방', locationId: 'home' }]);
+  jest.mocked(listRootChildFolders).mockResolvedValueOnce([
+    { id: 'room', name: '내방', locationId: 'home' },
+    { id: 'bedroom', name: '안방', locationId: 'home' },
+    { id: 'living', name: '거실', locationId: 'home' },
+  ]);
   jest.mocked(listRecentItemsByLocation)
     .mockResolvedValueOnce([item, pen])
     .mockResolvedValueOnce([
@@ -734,8 +738,9 @@ test('홈에서 최근 물건이 장소별로 보이고 상세에서 돌아오�
 
   const [homeRow, officeRow, emptyRow] = await screen.findAllByTestId('home-place-row');
   const watch = await within(homeRow).findByRole('link', { name: '시계' });
-  expect(within(homeRow).getByText('안방')).toBeOnTheScreen();
-  expect(within(homeRow).getByText('+1')).toBeOnTheScreen();
+  expect(within(homeRow).getByText('물건 2개')).toBeOnTheScreen();
+  expect(within(homeRow).getByLabelText('보관 공간 내방 · 안방 외 1곳')).toBeOnTheScreen();
+  expect(within(homeRow).getAllByText('+1')).toHaveLength(2);
   expect(within(officeRow).getByRole('link', { name: '볼펜' })).toBeOnTheScreen();
   expect(within(officeRow).queryByRole('link', { name: '시계' })).toBeNull();
   expect(within(emptyRow).getByText('아직 물건이 없어요.')).toBeOnTheScreen();
@@ -838,9 +843,15 @@ test('장소 추가에서 기본 아이콘을 고르고 카메라 사진으로 �
   await renderRouter({ index: HomeScreen, 'place/new': NewPlaceScreen });
 
   await fireEvent.press(await screen.findByRole('button', { name: '보관 장소 목록에서 장소 추가' }));
-  await fireEvent.changeText(screen.getByLabelText('장소 이름'), '회사');
   await fireEvent.press(screen.getByRole('button', { name: '회사 아이콘' }));
   expect(screen.getByRole('button', { name: '회사 아이콘', selected: true })).toBeOnTheScreen();
+  expect(screen.getByLabelText('장소 이름')).toHaveProp('value', '회사');
+  await fireEvent.press(screen.getByRole('button', { name: '작업실 아이콘' }));
+  expect(screen.getByLabelText('장소 이름')).toHaveProp('value', '작업실');
+  await fireEvent.changeText(screen.getByLabelText('장소 이름'), '본사');
+  await fireEvent.press(screen.getByRole('button', { name: '회사 아이콘' }));
+  expect(screen.getByLabelText('장소 이름')).toHaveProp('value', '본사');
+  await fireEvent.changeText(screen.getByLabelText('장소 이름'), '회사');
   expect(screen.queryByRole('button', { name: '사진 찍기' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '사진을 대표 이미지로 사용' }));
   await fireEvent.press(screen.getByRole('button', { name: '사진 찍기' }));
