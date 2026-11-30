@@ -49,8 +49,9 @@ export async function listRecentItemsByLocation() {
 
 export async function getItemDetails(id: string) {
   const db = await getStorage();
-  const item = await db.getFirstAsync<DatedItem & { folderId: string; note: string | null }>(
-    `SELECT ${itemColumns}, ${dateColumns}, items.folder_id AS folderId, items.note ${itemTables} WHERE items.id = ?`,
+  const item = await db.getFirstAsync<DatedItem & { folderId: string; note: string | null; isFavorite?: 0 | 1 }>(
+    `SELECT ${itemColumns}, ${dateColumns}, items.folder_id AS folderId, items.note, items.is_favorite AS isFavorite
+     ${itemTables} WHERE items.id = ?`,
     id,
   );
   if (!item) return null;
@@ -58,6 +59,11 @@ export async function getItemDetails(id: string) {
   return { ...item, path: await getFolderPath(item.folderId) };
 }
 
+export async function setItemFavorite(id: string, favorite: boolean) {
+  const db = await getStorage();
+  const result = await db.runAsync('UPDATE items SET is_favorite = ? WHERE id = ?', favorite ? 1 : 0, id);
+  if (!result.changes) throw new Error('물건을 찾을 수 없어요.');
+}
 export async function saveItemNote(id: string, note: string) {
   const value = note.trim() || null;
   const db = await getStorage();

@@ -1,8 +1,8 @@
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { deleteItem, getItemDetails, renameItem } from '../../src/db/items';
+import { deleteItem, getItemDetails, renameItem, setItemFavorite } from '../../src/db/items';
 import DeleteConfirmation from '../../src/DeleteConfirmation';
 import EditableName from '../../src/EditableName';
 import ItemDates from '../../src/ItemDates';
@@ -20,6 +20,10 @@ export default function ItemScreen() {
 function ItemDetails({ id }: { id: string }) {
   const [item, setItem] = useState<Awaited<ReturnType<typeof getItemDetails>>>();
   const [loadError, setLoadError] = useState(false);
+  const [savingFavorite, setSavingFavorite] = useState(false);
+  const [favoriteError, setFavoriteError] = useState(false);
+  const favoritePending = useRef(false);
+  const favorite = item?.isFavorite === 1;
   const router = useRouter();
   const navigation = useNavigation();
 
@@ -37,6 +41,22 @@ function ItemDetails({ id }: { id: string }) {
     setItem((previous) => previous ? { ...previous, ...changes, updatedAt } : previous);
   }
 
+  async function toggleFavorite() {
+    if (!item || favoritePending.current) return;
+    favoritePending.current = true;
+    setSavingFavorite(true);
+    setFavoriteError(false);
+    try {
+      await setItemFavorite(item.id, !favorite);
+      setItem((previous) => previous ? { ...previous, isFavorite: favorite ? 0 : 1 } : previous);
+    } catch {
+      setFavoriteError(true);
+    } finally {
+      favoritePending.current = false;
+      setSavingFavorite(false);
+    }
+  }
+
   return (
     <ItemScreenScroll>
       {loadError ? (
@@ -47,13 +67,28 @@ function ItemDetails({ id }: { id: string }) {
         <Text style={screenStyles.body}>물건을 찾을 수 없어요.</Text>
       ) : (
         <>
-          <EditableName
-            id={item.id}
-            name={item.name}
-            inputLabel="새 물건 이름"
-            persistName={renameItem}
-            onSaved={(name) => updateItem({ name })}
-          />
+          <View style={styles.titleRow}>
+            <View style={styles.nameField}>
+              <EditableName
+                id={item.id}
+                name={item.name}
+                inputLabel="새 물건 이름"
+                persistName={renameItem}
+                onSaved={(name) => updateItem({ name })}
+              />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={favorite ? '자주 찾는 물건에서 해제' : '자주 찾는 물건으로 등록'}
+              accessibilityState={{ selected: favorite, busy: savingFavorite }}
+              disabled={savingFavorite}
+              onPress={toggleFavorite}
+              style={[styles.favoriteButton, favorite && styles.favoriteSelected]}
+            >
+              <Text style={styles.favoriteIcon}>{favorite ? '★' : '☆'}</Text>
+            </Pressable>
+          </View>
+          {favoriteError && <Text accessibilityRole="alert" style={screenStyles.body}>자주 찾는 물건 설정을 저장하지 못했어요. 다시 시도해 주세요.</Text>}
           <ItemPhoto
             itemId={item.id}
             itemName={item.name}
@@ -133,6 +168,14 @@ function DeleteItem({ itemId, itemName, onDeleted }: {
 }
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nameField: { flex: 1, minWidth: 0 },
+  favoriteButton: {
+    width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
+  },
+  favoriteSelected: { backgroundColor: colors.primary },
+  favoriteIcon: { color: colors.text, fontSize: 23 },
   deleteAction: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
   deleteLabel: { color: colors.accent, fontSize: 14, fontWeight: '700' },
 });

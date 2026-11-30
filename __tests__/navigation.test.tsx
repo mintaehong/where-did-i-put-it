@@ -11,7 +11,7 @@ import ItemScreen from '../app/item/[id]';
 import NewItemScreen from '../app/item/new';
 import StorageScreen from '../app/storage';
 import { createChildFolder, createRootFolder, deleteChildFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, updateChildFolderCover } from '../src/db/folders';
-import { askForItems, attachItemPhoto, createItem, deleteItem, getItemDetails, listItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems } from '../src/db/items';
+import { askForItems, attachItemPhoto, createItem, deleteItem, getItemDetails, listItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('../src/db/items', () => ({
@@ -22,6 +22,7 @@ jest.mock('../src/db/items', () => ({
   deleteItem: jest.fn(),
   moveItem: jest.fn(),
   getItemDetails: jest.fn(),
+  setItemFavorite: jest.fn(async () => {}),
   searchItems: jest.fn(),
   askForItems: jest.fn(),
   renameItem: jest.fn(),
@@ -554,6 +555,11 @@ test('목록에서 물건 상세를 열어 사진과 전체 보관 위치를 확
   await fireEvent.press(screen.getByRole('button', { name: '사진 크게 보기 닫기' }));
   expect(screen.queryByLabelText('확대 사진')).toBeNull();
   expect(screen).toHavePathname('/item/watch');
+  await fireEvent.press(screen.getByRole('button', { name: '자주 찾는 물건으로 등록' }));
+  expect(setItemFavorite).toHaveBeenLastCalledWith('watch', true);
+  await fireEvent.press(await screen.findByRole('button', { name: '자주 찾는 물건에서 해제', selected: true }));
+  expect(setItemFavorite).toHaveBeenLastCalledWith('watch', false);
+  expect(await screen.findByRole('button', { name: '자주 찾는 물건으로 등록' })).toBeOnTheScreen();
 
   await fireEvent.press(screen.getByRole('button', { name: '시계 이름 변경' }));
   await fireEvent.changeText(screen.getByLabelText('새 물건 이름'), ' 손목시계 ');

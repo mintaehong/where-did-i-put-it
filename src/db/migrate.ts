@@ -4,8 +4,8 @@ export async function migrateDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA foreign_keys = ON');
   await db.withTransactionAsync(async () => {
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (version?.user_version === 4) return;
-    if (version?.user_version !== 0 && version?.user_version !== 1 && version?.user_version !== 2 && version?.user_version !== 3) {
+    if (version?.user_version === 5) return;
+    if (!version || ![0, 1, 2, 3, 4].includes(version.user_version)) {
       throw new Error('지원하지 않는 보관함 데이터베이스 버전입니다.');
     }
 
@@ -21,7 +21,9 @@ export async function migrateDatabase(db: SQLiteDatabase) {
         created_at TEXT NOT NULL
       );
     `);
-    await db.execAsync('ALTER TABLE folders ADD COLUMN cover_path TEXT; PRAGMA user_version = 4;');
+    if (version.user_version < 4) await db.execAsync('ALTER TABLE folders ADD COLUMN cover_path TEXT;');
+    await db.execAsync(`ALTER TABLE items ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1));
+      PRAGMA user_version = 5;`);
   });
 }
 
