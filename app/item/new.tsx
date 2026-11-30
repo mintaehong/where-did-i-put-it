@@ -34,7 +34,7 @@ function NewItem({ folderId }: { folderId?: string }) {
   const pending = useRef(false);
   const pickingPhoto = useRef(false);
   const destination = path.at(-1);
-  const saveDisabled = picking || saving || !name.trim();
+  const saveDisabled = picking || saving || !name.trim() || !destination;
 
   useEffect(() => {
     if (!folderId) {
@@ -88,7 +88,7 @@ function NewItem({ folderId }: { folderId?: string }) {
     <ItemScreenScroll>
       {origin === undefined ? (
         <ActivityIndicator accessibilityLabel="보관 위치 불러오는 중" />
-      ) : !destination ? (
+      ) : origin === null || (folderId && !destination) ? (
         <Text accessibilityRole="alert" style={screenStyles.body}>
           {origin === null ? '보관 위치를 불러오지 못했어요.' : '보관 위치를 찾을 수 없어요.'}
         </Text>
@@ -112,7 +112,7 @@ function NewItem({ folderId }: { folderId?: string }) {
               setPicking(active);
             }}
           />
-          <ItemLocation folderId={destination.id} path={path} onMoved={(_folder, nextPath) => setPath(nextPath)} disabled={saving} />
+          <ItemLocation folderId={destination?.id} path={path} onMoved={(_folder, nextPath) => setPath(nextPath)} disabled={saving} />
           <ItemNote note={note} onChange={setNote} disabled={saving} />
           {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>물건을 저장하지 못했어요. 다시 시도해 주세요.</Text>}
           <FormSaveButton label="물건 저장" saving={saving} disabled={saveDisabled} onPress={save} />

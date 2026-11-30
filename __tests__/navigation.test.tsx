@@ -5,13 +5,15 @@ import { Platform } from 'react-native';
 
 import RootLayout from '../app/_layout';
 import AskScreen from '../app/ask';
+import FavoritesScreen from '../app/favorites';
 import FolderScreen from '../app/folder/[id]';
 import HomeScreen from '../app/index';
 import ItemScreen from '../app/item/[id]';
 import NewItemScreen from '../app/item/new';
+import RecentScreen from '../app/recent';
 import StorageScreen from '../app/storage';
 import { createChildFolder, createRootFolder, deleteChildFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, updateChildFolderCover } from '../src/db/folders';
-import { askForItems, attachItemPhoto, createItem, deleteItem, getItemDetails, listItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
+import { askForItems, attachItemPhoto, createItem, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('../src/db/items', () => ({
@@ -29,6 +31,8 @@ jest.mock('../src/db/items', () => ({
   saveItemNote: jest.fn(),
   listItems: jest.fn(async () => []),
   listRecentItemsByLocation: jest.fn(async () => []),
+  listRecentItems: jest.fn(),
+  listFavoriteItems: jest.fn(),
 }));
 jest.mock('expo-image-picker', () => ({
   launchCameraAsync: jest.fn(),
@@ -39,6 +43,38 @@ jest.mock('expo-image-picker', () => ({
 jest.mock('../src/itemPhotoFiles', () => ({
   itemPhotoUri: (path: string) => `file:///documents/${path}`,
 }));
+
+test('홈에서 자주 찾는 물건을 열고 별표를 해제하면 목록에서 사라진다', async () => {
+  const home = { id: 'home', name: '우리 집' };
+  const passport = { id: 'passport', name: '여권', photoPath: null, folderId: 'home', path: [home] };
+  jest.mocked(listRootFolders).mockResolvedValue([home]);
+  jest.mocked(listFavoriteItems).mockResolvedValueOnce([passport]).mockResolvedValueOnce([]);
+  jest.mocked(listRecentItems).mockResolvedValueOnce([passport]);
+  jest.mocked(getItemDetails).mockResolvedValueOnce({ ...passport, note: null, isFavorite: 1 });
+  await renderRouter({ index: HomeScreen, favorites: FavoritesScreen, recent: RecentScreen, 'item/[id]': ItemScreen, 'item/new': NewItemScreen });
+
+  await fireEvent.press(screen.getByRole('link', { name: '물건 추가' }));
+  expect(screen).toHavePathname('/item/new');
+  await fireEvent.changeText(await screen.findByLabelText('물건 이름'), '여권');
+  expect(screen.getByRole('button', { name: '물건 저장' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: '보관 위치 선택' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '우리 집' }));
+  await fireEvent.press(screen.getByRole('button', { name: '이 위치 선택' }));
+  expect(screen.getByRole('button', { name: '물건 저장' })).toBeEnabled();
+  await act(() => router.back());
+  await fireEvent.press(screen.getByRole('link', { name: '최근 물건' }));
+  expect(screen).toHavePathname('/recent');
+  expect(await screen.findByRole('link', { name: /여권/ })).toBeOnTheScreen();
+  await act(() => router.back());
+
+  await fireEvent.press(screen.getByRole('link', { name: '자주 찾는 물건' }));
+  expect(screen).toHavePathname('/favorites');
+  await fireEvent.press(await screen.findByRole('link', { name: /여권/ }));
+  expect(screen).toHavePathname('/item/passport');
+  await fireEvent.press(await screen.findByRole('button', { name: '자주 찾는 물건에서 해제' }));
+  await act(() => router.back());
+  expect(await screen.findByText('아직 자주 찾는 물건이 없어요.')).toBeOnTheScreen();
+});
 
 test('카메라 권한을 요청하고 촬영한 사진과 메모를 함께 저장한다', async () => {
   jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
@@ -740,7 +776,7 @@ test('홈에서 장소를 추가하고 새 카드로 해당 보관함을 연다'
   jest.mocked(createRootFolder).mockResolvedValueOnce(office);
   await renderRouter({ index: HomeScreen, storage: StorageScreen });
 
-  await fireEvent.press(await screen.findByRole('button', { name: '장소 추가' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '보관 위치 추가' }));
   expect(screen.getByRole('button', { name: '장소 저장' })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText('장소 이름'), ' 회사 ');
   await fireEvent.press(screen.getByRole('button', { name: '장소 저장' }));

@@ -15,13 +15,13 @@ function pathLabel(path: Location[]) {
 
 export default function ItemLocation({ itemId, folderId, path, onMoved, disabled }: {
   itemId?: string;
-  folderId: string;
+  folderId?: string;
   path: Location[];
   onMoved: (folder: Location, path: Location[]) => void;
   disabled?: boolean;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const locationHref = !itemId || path.length === 0 ? null : path.length === 1
+  const locationHref = !itemId || !folderId || path.length === 0 ? null : path.length === 1
     ? { pathname: '/storage' as const, params: { locationId: folderId } }
     : { pathname: '/folder/[id]' as const, params: { id: folderId } };
   const locationLabel = pathLabel(path);
@@ -31,7 +31,7 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
         <View style={styles.folderTab} />
         <View style={styles.folderOutline} />
       </View>
-      <Text style={styles.pathText}>{locationLabel || '보관 위치를 찾을 수 없어요.'}</Text>
+      <Text style={styles.pathText}>{locationLabel || (itemId ? '보관 위치를 찾을 수 없어요.' : '물건을 둘 곳을 선택해 주세요.')}</Text>
       {locationHref && <Text style={styles.pathChevron}>›</Text>}
     </View>
   );
@@ -42,7 +42,7 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
         <Text accessibilityRole="header" style={styles.label}>보관 위치</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="보관 위치 바꾸기"
+          accessibilityLabel={folderId ? '보관 위치 바꾸기' : '보관 위치 선택'}
           disabled={disabled}
           onPress={() => {
             Keyboard.dismiss();
@@ -50,7 +50,7 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
           }}
           style={({ pressed }) => [styles.changeLocation, (pressed || disabled) && styles.dimmed]}
         >
-          <Text style={styles.changeLabel}>바꾸기</Text>
+          <Text style={styles.changeLabel}>{folderId ? '바꾸기' : '선택'}</Text>
         </Pressable>
       </View>
       {locationHref ? (
@@ -85,7 +85,7 @@ type LocationRow = { folder: Location; parents: Location[]; hasChildren: boolean
 
 function LocationPicker({ itemId, folderId, path, onCancel, onSaved, disabled }: {
   itemId?: string;
-  folderId: string;
+  folderId?: string;
   path: Location[];
   onCancel: () => void;
   onSaved: (folder: Location, path: Location[]) => void;

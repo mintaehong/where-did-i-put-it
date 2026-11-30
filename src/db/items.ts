@@ -107,6 +107,24 @@ export async function askForItems(question: string) {
   return withItemPaths(findItemMentions(question, items));
 }
 
+export async function listFavoriteItems() {
+  const db = await getStorage();
+  const items = await db.getAllAsync<DatedItem & { folderId: string }>(
+    `SELECT ${itemColumns}, ${dateColumns}, items.folder_id AS folderId ${itemTables}
+     WHERE items.is_favorite = 1 ORDER BY items.created_at DESC, items.id DESC`,
+  );
+  return withItemPaths(items);
+}
+
+export async function listRecentItems() {
+  const db = await getStorage();
+  const items = await db.getAllAsync<DatedItem & { folderId: string }>(
+    `SELECT ${itemColumns}, ${dateColumns}, items.folder_id AS folderId ${itemTables}
+     ORDER BY items.created_at DESC, items.id DESC LIMIT 30`,
+  );
+  return withItemPaths(items);
+}
+
 async function withItemPaths(items: (DatedItem & { folderId: string })[]) {
   const paths = new Map<string, ReturnType<typeof getFolderPath>>();
   return Promise.all(items.map(async (item) => {

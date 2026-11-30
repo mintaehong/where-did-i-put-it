@@ -17,7 +17,7 @@ export default function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
   const currentTab = tabs.find((tab) => tab.path === pathname)?.path;
-  const knownTab = currentTab ?? (pathname.startsWith('/folder/') ? '/storage' : undefined);
+  const knownTab = currentTab ?? (pathname === '/favorites' || pathname === '/recent' ? '/' : pathname.startsWith('/folder/') ? '/storage' : undefined);
   const previousTab = useRef<TabPath>('/storage');
   const transitionId = useRef(0);
   const selected = knownTab ?? previousTab.current;
