@@ -74,7 +74,6 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   const [width, setWidth] = useState<number>();
   const [draft, setDraft] = useState<FolderLayoutPosition[]>();
   const [outlineDraft, setOutlineDraft] = useState<FolderOutline>();
-  const [editingOutline, setEditingOutline] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [draggingOutline, setDraggingOutline] = useState(false);
   const outlineDrag = useRef<OutlineDrag | null>(null);
@@ -101,7 +100,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   const outline = outlineDraft ?? savedOutline ?? { width: boardWidth, height: boardHeight, cutWidth: 0, cutHeight: 0 };
   const boardInnerHeight = boardHeight - inset * 2;
   const previewScale = Math.min(1, viewportWidth / boardWidth);
-  const wallMargin = editingOutline ? 40 : 0;
+  const wallMargin = 40;
   const scale = editorSize ? Math.max(0.01, Math.min(1,
     (editorSize.width - wallMargin) / boardWidth, (editorSize.height - wallMargin) / boardHeight)) : previewScale;
   const activeDrag = draggingOutline ? outlineDrag.current : null;
@@ -134,7 +133,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
     const gesture = outlineDrag.current;
     const base = gesture?.outline ?? outline;
     const { width: baseWidth, height: baseHeight } = base;
-    const tiles = (gesture?.draft ?? draft).map((position) => ({ position, ...tileGeometry(position, base) }));
+    const tiles = (gesture?.draft ?? withTypedSize(draft)).map((position) => ({ position, ...tileGeometry(position, base) }));
     const minWidth = Math.max(160, ...tiles.map((tile) => tile.x + tile.width + 2 * inset));
     const minHeight = Math.max(160, ...tiles.map((tile) => tile.y + tile.height + 2 * inset));
     const next = { ...base };
@@ -172,11 +171,16 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
       return { ...position, x: travel > 0 ? clamp((x - shiftX) / travel, 1) : 0, y: Math.max(0, y - shiftY), width, height };
     }));
     setOutlineDraft(next);
+    if (!gesture) setSizeInput({});
   }
 
   function startOutlineDrag(part: OutlinePart) {
     if (!draft) return;
-    outlineDrag.current = { part, outline, draft, scale, previousOutline: outlineDraft };
+    const layout = withTypedSize(draft);
+    outlineDrag.current = { part, outline, draft: layout, scale, previousOutline: outlineDraft };
+    setDraft(layout);
+    setSizeInput({});
+    Keyboard.dismiss();
     setDraggingOutline(true);
   }
 
@@ -228,6 +232,8 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   }
 
   function updateTile(id: string, dx: number, dy: number, resize = false) {
+    if (outlineDrag.current) return;
+    setBlocked(false);
     setDraft((current) => current?.map((position) => {
       if (position.id !== id) return position;
       const tile = tileGeometry(position);
@@ -275,7 +281,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   function renderBoard(layout: FolderLayoutPosition[], editing: boolean) {
     const boardScale = editing ? editorScale : previewScale;
     const cuts = cornerCuts(outline);
-    const activePart = editing && editingOutline ? activeDrag?.part : undefined;
+    const activePart = editing ? activeDrag?.part : undefined;
     return (
       <View testID={editing ? 'layout-edit-board' : undefined} accessibilityElementsHidden={!editing && Boolean(draft)}
         importantForAccessibility={!editing && draft ? 'no-hide-descendants' : 'auto'}
@@ -297,7 +303,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
             const position = layout.find(({ id }) => id === folder.id);
             if (!position) return null;
             return <SpaceTile key={folder.id} folder={folder} {...tileGeometry(position)} selected={editing && folder.id === selectedId}
-              editing={editing} saving={saving || editingOutline} scale={boardScale}
+              editing={editing} saving={saving || draggingOutline} scale={boardScale}
               onSelect={() => selectTile(folder.id)}
               onMove={(dx, dy) => updateTile(folder.id, dx, dy)}
               onResize={(dx, dy) => updateTile(folder.id, dx, dy, true)} />;
@@ -311,7 +317,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
             }]} />
           ))}
         </View>
-        {editing && editingOutline && (
+        {editing && (
           <>
             {cuts.map((cut) => activePart === cut.id && (!cut.width || !cut.height) && (
               <View key={cut.id} pointerEvents="none" style={[styles.cornerHighlight, {
@@ -350,7 +356,6 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
         <Pressable accessibilityRole="button" onPress={() => {
           setSizeInput({});
           setSelectedId(positions[0]?.id);
-          setEditingOutline(false);
           setBlocked(false);
           setDraft(positions);
         }} style={styles.edit}>
@@ -364,29 +369,14 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
         <Modal animationType="fade" presentationStyle="fullScreen" onRequestClose={cancel}>
           <SafeAreaView style={styles.editor} accessibilityViewIsModal>
             <Text accessibilityRole="header" style={[screenStyles.sectionHeading, styles.editorTitle]}>배치 편집</Text>
-            <View style={styles.editorModeSwitch}>
-              {([{ label: '공간 편집', outline: false }, { label: '외곽 편집', outline: true }] as const).map(({ label, outline }) => (
-                <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: editingOutline === outline }}
-                  disabled={saving || draggingOutline} onPress={() => {
-                    if (editingOutline === outline) return;
-                    applyTypedSize();
-                    Keyboard.dismiss();
-                    setBlocked(false);
-                    setEditingOutline(outline);
-                  }} style={[styles.editorMode, editingOutline === outline && styles.done]}>
-                  <Text style={styles.label}>{label}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {editingOutline && <Text style={styles.label}>벽과 모서리를 끌어 외곽을 바꿔보세요.</Text>}
-            {!editingOutline && selectedSize && (
+            {selectedSize && (
               <View style={styles.sizeControls}>
                 <Text numberOfLines={1} style={styles.selectedName}>{folders.find(({ id }) => id === selectedId)?.name}</Text>
                 {([{ key: 'width', label: '너비' }, { key: 'height', label: '높이' }] as const).map(({ key, label }) => (
                   <View key={key} style={styles.sizeField}>
                     <Text style={styles.label}>{label}</Text>
                     <TextInput accessibilityLabel={label} keyboardType="number-pad" returnKeyType="done"
-                      editable={!saving} maxLength={4} value={sizeInput[key] ?? String(Math.round(selectedSize[key]))}
+                      editable={!saving && !draggingOutline} maxLength={4} value={sizeInput[key] ?? String(Math.round(selectedSize[key]))}
                       onChangeText={(value) => setSizeInput((current) => ({ ...current, [key]: value.replace(/[^0-9]/g, '') }))}
                       onEndEditing={applyTypedSize} onSubmitEditing={Keyboard.dismiss} style={styles.sizeInput} />
                   </View>
@@ -397,7 +387,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
               <View style={{ width: (activeDrag?.outline.width ?? boardWidth) * editorScale, height: (activeDrag?.outline.height ?? boardHeight) * editorScale }}>
                 {renderBoard(draft, true)}
               </View>
-              {blocked && <Text accessibilityRole="alert" style={styles.wallHint}>벽과 겹치는 공간을 먼저 옮겨 주세요.</Text>}
+              {blocked && <Text accessibilityRole="alert" style={styles.wallHint}>벽과 겹치는 공간을 이 화면에서 끌어 옮겨 주세요.</Text>}
             </View>
             {error && <Text accessibilityRole="alert" style={screenStyles.body}>배치를 저장하지 못했어요. 다시 시도해 주세요.</Text>}
             <View style={styles.editorFooter}>
@@ -587,8 +577,6 @@ const styles = StyleSheet.create({
   done: { backgroundColor: colors.primary },
   label: { color: colors.text, fontWeight: '700', fontSize: 14 },
   board: { backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.border, borderRadius: 16, overflow: 'hidden' },
-  editorModeSwitch: { flexDirection: 'row', gap: 4, padding: 4, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface },
-  editorMode: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   outlineGrip: { position: 'absolute', width: 44, height: 44, zIndex: 2 },
   outlineKnob: { position: 'absolute', width: 16, height: 16, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.muted },
   activeOutlineKnob: { backgroundColor: colors.accent, borderColor: colors.accent },

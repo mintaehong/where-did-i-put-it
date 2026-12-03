@@ -230,9 +230,8 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   expect(saveFolderLayout).toHaveBeenCalledWith('home', [{ id: 'bedroom', x: expect.closeTo(0.05), y: 16, width: expect.any(Number), height: 110 }]);
   expect(screen.queryByRole('header', { name: '배치 편집' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
-  await fireEvent.press(screen.getByRole('button', { name: '외곽 편집' }));
-  expect(screen.getByRole('button', { name: '외곽 편집', selected: true })).toBeOnTheScreen();
-  expect(screen.getByRole('button', { name: '공간 편집', selected: false })).toBeOnTheScreen();
+  expect(screen.getByLabelText('높이')).toHaveProp('value', '110');
+  await fireEvent(screen.getByLabelText('안방'), 'accessibilityAction', { nativeEvent: { actionName: 'up' } });
   expect(screen.getByLabelText('위쪽 벽')).toBeOnTheScreen();
   expect(screen.getByLabelText('왼쪽 위 모서리')).toBeOnTheScreen();
   expect(screen.getByLabelText('왼쪽 아래 모서리')).toBeOnTheScreen();
@@ -259,7 +258,7 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   await fireEvent(screen.getByLabelText('오른쪽 위 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
   await fireEvent(screen.getByLabelText('오른쪽 아래 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
   await fireEvent.press(screen.getByRole('button', { name: '완료' }));
-  expect(saveFolderLayout).toHaveBeenLastCalledWith('home', expect.any(Array), {
+  expect(saveFolderLayout).toHaveBeenLastCalledWith('home', [expect.objectContaining({ id: 'bedroom', y: 0, height: 110 })], {
     width: expect.any(Number), height: expect.any(Number), cutWidth: 20, cutHeight: 20,
     cuts: { topRight: { width: 20, height: 20 } },
   });
