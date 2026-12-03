@@ -62,11 +62,14 @@ export async function listChildFolders(parentId: string) {
   const db = await getStorage();
   return db.getAllAsync<{
     id: string; name: string; coverPath?: string | null;
+    layoutX?: number | null; layoutY?: number | null;
+    layoutWidth?: number | null; layoutHeight?: number | null;
+    parentOutline?: string | null;
     firstChildName?: string | null; secondChildName?: string | null; childCount?: number;
     firstItemName?: string | null; secondItemName?: string | null; itemCount?: number;
   }>(
     `WITH locations AS (
-       SELECT id, name, cover_path, created_at FROM folders WHERE parent_id = ?
+       SELECT id, parent_id, name, cover_path, created_at, layout_x, layout_y, layout_width, layout_height FROM folders WHERE parent_id = ?
      ), ranked_children AS (
        SELECT child.parent_id, child.name,
               ROW_NUMBER() OVER (PARTITION BY child.parent_id ORDER BY child.created_at, child.id) AS position
@@ -87,6 +90,9 @@ export async function listChildFolders(parentId: string) {
        FROM ranked_items GROUP BY folder_id
      )
      SELECT locations.id, locations.name, locations.cover_path AS coverPath,
+            locations.layout_x AS layoutX, locations.layout_y AS layoutY,
+            locations.layout_width AS layoutWidth, locations.layout_height AS layoutHeight,
+            (SELECT layout_outline FROM folders WHERE folders.id = locations.parent_id) AS parentOutline,
             child_summaries.firstChildName, child_summaries.secondChildName,
             COALESCE(child_summaries.childCount, 0) AS childCount,
             item_summaries.firstItemName, item_summaries.secondItemName,
@@ -97,6 +103,34 @@ export async function listChildFolders(parentId: string) {
      ORDER BY locations.created_at, locations.id`,
     parentId,
   );
+}
+
+export type FolderLayoutPosition = { id: string; x: number; y: number; width?: number; height?: number };
+export type OutlineCorner = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+export type FolderOutline = {
+  width: number; height: number; cutWidth: number; cutHeight: number;
+  cuts?: Partial<Record<OutlineCorner, { width: number; height: number }>>;
+};
+
+export async function saveFolderLayout(parentId: string, positions: FolderLayoutPosition[], outline?: FolderOutline) {
+  if (positions.some(({ x, y, width, height }) => !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0
+    || [width, height].some((size) => size !== undefined && (!Number.isFinite(size) || size <= 0)))) {
+    throw new Error('보관 공간의 위치가 올바르지 않아요.');
+  }
+  const db = await getStorage();
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    if (outline) {
+      const result = await transaction.runAsync('UPDATE folders SET layout_outline = ? WHERE id = ?', JSON.stringify(outline), parentId);
+      if (!result.changes) throw new Error('보관 공간을 찾을 수 없어요.');
+    }
+    for (const { id, x, y, width, height } of positions) {
+      const result = await transaction.runAsync(
+        'UPDATE folders SET layout_x = ?, layout_y = ?, layout_width = ?, layout_height = ? WHERE id = ? AND parent_id = ?',
+        x, y, width ?? null, height ?? null, id, parentId,
+      );
+      if (!result.changes) throw new Error('보관 공간을 찾을 수 없어요.');
+    }
+  });
 }
 
 export async function listFolderTree() {

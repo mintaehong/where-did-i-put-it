@@ -14,7 +14,7 @@ import RecentScreen from '../app/recent';
 import NewPlaceScreen from '../app/place/new';
 import StorageScreen from '../app/storage';
 import { readPhotoMarks, savePhotoMarks } from '../src/itemPhotoFiles';
-import { createChildFolder, createRootFolder, deleteChildFolder, deleteRootFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, updateFolderCover } from '../src/db/folders';
+import { createChildFolder, createRootFolder, deleteChildFolder, deleteRootFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, saveFolderLayout, updateFolderCover } from '../src/db/folders';
 import { askForItems, attachItemPhoto, createItem, createItems, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
@@ -146,6 +146,7 @@ jest.mock('../src/db/folders', () => ({
   createRootFolder: jest.fn(),
   deleteChildFolder: jest.fn(),
   deleteRootFolder: jest.fn(),
+  saveFolderLayout: jest.fn(),
   renameFolder: jest.fn(async (_id: string, name: string) => { mockBedroomName = name; }),
   listChildFolders: jest.fn(async (id: string) => id === 'home' ? [{ id: 'bedroom', name: mockBedroomName }] : []),
   getFolderPath: async (id: string) => {
@@ -215,6 +216,35 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
 
   expect(screen).toHavePathname('/storage');
   await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 1' }));
+  await fireEvent.press(screen.getByRole('button', { name: '보관 공간 배치도 보기' }));
+  expect(screen.getByRole('button', { name: '보관 공간 배치도 보기', selected: true })).toBeOnTheScreen();
+  jest.mocked(saveFolderLayout).mockResolvedValueOnce(undefined);
+  await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+  expect(screen.getByRole('header', { name: '배치 편집' })).toBeOnTheScreen();
+  await fireEvent(screen.getByLabelText('안방'), 'accessibilityAction', { nativeEvent: { actionName: 'down' } });
+  await fireEvent(screen.getByLabelText('안방'), 'accessibilityAction', { nativeEvent: { actionName: 'taller' } });
+  expect(screen.getByText(/^\d+ × 96$/)).toBeOnTheScreen();
+  expect(screen.getByLabelText('높이')).toHaveProp('value', '96');
+  await fireEvent.changeText(screen.getByLabelText('높이'), '110');
+  await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+  expect(saveFolderLayout).toHaveBeenCalledWith('home', [{ id: 'bedroom', x: expect.closeTo(0.05), y: 16, width: expect.any(Number), height: 110 }]);
+  expect(screen.queryByRole('header', { name: '배치 편집' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+  await fireEvent.press(screen.getByRole('button', { name: '외곽 편집' }));
+  expect(screen.getByRole('button', { name: '외곽 편집', selected: true })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: '공간 편집', selected: false })).toBeOnTheScreen();
+  expect(screen.getByLabelText('위쪽 벽')).toBeOnTheScreen();
+  expect(screen.getByLabelText('왼쪽 위 모서리')).toBeOnTheScreen();
+  expect(screen.getByLabelText('왼쪽 아래 모서리')).toBeOnTheScreen();
+  await fireEvent(screen.getByLabelText('왼쪽 벽'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  await fireEvent(screen.getByLabelText('오른쪽 벽'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  await fireEvent(screen.getByLabelText('오른쪽 위 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  await fireEvent(screen.getByLabelText('오른쪽 아래 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+  expect(saveFolderLayout).toHaveBeenLastCalledWith('home', expect.any(Array), {
+    width: expect.any(Number), height: expect.any(Number), cutWidth: 20, cutHeight: 20,
+    cuts: { topRight: { width: 20, height: 20 } },
+  });
   await fireEvent.press(await screen.findByRole('link', { name: '안방' }));
   expect(screen).toHavePathname('/folder/bedroom');
   const title = await screen.findByRole('button', { name: '안방 이름 변경' });
