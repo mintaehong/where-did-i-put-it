@@ -14,6 +14,9 @@ type PhotoProps = {
   itemName: string;
   previousPath: string | null;
   extra?: boolean;
+  fillEmptyPage?: boolean;
+  onPhotoSelected?: () => void;
+  onCancelPreview?: () => void;
   onSaved: (path: string | null) => void;
 } | {
   photo?: SelectedPhoto;
@@ -93,6 +96,7 @@ export default function ItemPhoto(props: PhotoProps) {
       if (!selected) return;
       setPhoto(selected);
       setDraftMarks(undefined);
+      detail?.onPhotoSelected?.();
     });
   }
 
@@ -185,7 +189,7 @@ export default function ItemPhoto(props: PhotoProps) {
     setMarking(false);
   }
   return (
-    <View style={styles.photoPanel}>
+    <View style={[styles.photoPanel, detail?.fillEmptyPage && !displayedUri && styles.emptyPage]}>
       {draft?.title && <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{draft.title}</Text>}
       {displayedUri && marking && (
         <PhotoMarkup uri={displayedUri} initial={displayedMarks} onDone={finishMarkup}
@@ -293,6 +297,7 @@ export default function ItemPhoto(props: PhotoProps) {
                 setDraftMarks(undefined);
                 setError(undefined);
                 setShowSources(false);
+                detail?.onCancelPreview?.();
               }}
               style={({ pressed }) => [styles.photoButton, (disabled || pressed) && styles.dimmed]}
             >
@@ -300,10 +305,10 @@ export default function ItemPhoto(props: PhotoProps) {
             </Pressable>
           </View>
       ) : !previousPath ? (
-        <>
+        <View style={detail?.fillEmptyPage ? styles.emptyPhotoFrame : styles.photoChoiceGroup}>
           {!draft?.title && <Text accessibilityRole="header" style={styles.label}>사진 추가</Text>}
           <PhotoChoices disabled={disabled} onChoose={choose} />
-        </>
+        </View>
       ) : (
         <View style={styles.photoActions}>
           {changePhotoButton}
@@ -440,6 +445,11 @@ const styles = StyleSheet.create({
   photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 16, backgroundColor: colors.surface, overflow: 'hidden' },
   placeholder: { padding: 20, borderRadius: 16, backgroundColor: colors.surface },
   photoPanel: { gap: 10, padding: 14, borderRadius: 16, backgroundColor: '#FFF8E9' },
+  emptyPage: { flex: 1, justifyContent: 'center' },
+  photoChoiceGroup: { gap: 10 },
+  emptyPhotoFrame: {
+    borderRadius: 16, backgroundColor: colors.surface, padding: 12, gap: 10,
+  },
   photoChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
     flexGrow: 1,

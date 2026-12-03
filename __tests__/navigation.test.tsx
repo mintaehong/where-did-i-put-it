@@ -373,11 +373,26 @@ test('사진 없는 물건의 상세에서 사진을 추가한다', async () => 
   expect(savePhotoMarks).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button', { name: '사진 저장' }));
   expect(savePhotoMarks).toHaveBeenCalledWith('images/passport.jpg', []);
+  const swipeToFirstPhoto = () => fireEvent(screen.getByTestId('item-photo-gallery'), 'momentumScrollEnd', {
+    nativeEvent: { contentOffset: { x: 0 } },
+  });
+  await fireEvent.press(screen.getByRole('button', { name: '＋ 사진 추가' }));
+  await swipeToFirstPhoto();
+  expect(screen.queryByTestId('gallery-add-photo')).toBeNull();
+  expect(screen.getByRole('button', { name: '＋ 사진 추가' })).toBeOnTheScreen();
   for (const [index, path] of ['images/detail-1.jpg', 'images/detail-2.jpg'].entries()) {
     jest.mocked(launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [asset] });
     jest.mocked(attachItemPhoto).mockResolvedValueOnce(path);
     await fireEvent.press(screen.getByRole('button', { name: '＋ 사진 추가' }));
-    await fireEvent.press(screen.getByRole('button', { name: '앨범에서 사진 추가' }));
+    expect(screen.getByText('새 사진')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '사진 추가 취소' })).toBeOnTheScreen();
+    const addPage = within(screen.getByTestId('gallery-add-photo'));
+    await fireEvent.press(addPage.getByRole('button', { name: '앨범에서 사진 추가' }));
+    expect(screen.getByRole('button', { name: '사진 추가 취소' })).toBeOnTheScreen();
+    await swipeToFirstPhoto();
+    expect(screen.getByLabelText('여권 사진')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: '사진 추가 계속하기' }));
+    expect(screen.getByLabelText('선택한 사진')).toHaveProp('source', { uri: asset.uri });
     await fireEvent.press(await screen.findByRole('button', { name: '사진 저장' }));
     expect(attachItemPhoto).toHaveBeenLastCalledWith('passport', asset, 'extra');
     expect(await screen.findByLabelText(`여권 추가 ${index + 1} 사진`)).toHaveProp('source', { uri: `file:///documents/${path}` });

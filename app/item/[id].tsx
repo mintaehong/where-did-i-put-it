@@ -23,15 +23,18 @@ function ItemDetails({ id }: { id: string }) {
   const [savingFavorite, setSavingFavorite] = useState(false);
   const [favoriteError, setFavoriteError] = useState(false);
   const [addingPhoto, setAddingPhoto] = useState(false);
+  const [hasDraftPhoto, setHasDraftPhoto] = useState(false);
   const [photoPage, setPhotoPage] = useState(0);
   const [galleryWidth, setGalleryWidth] = useState<number>();
   const gallery = useRef<ComponentRef<typeof ScrollView>>(null);
   const gallerySize = useRef({ width: 0, count: 0 });
+  const scrollToAddPage = useRef(false);
   const { width } = useWindowDimensions();
   const pageWidth = galleryWidth ?? Math.max(1, width - 2 * screenStyles.content.padding);
   const extraPhotos = item?.extraPhotoPaths ?? [];
   const photoCount = item?.photoPath ? 1 + extraPhotos.length : 0;
-  const activePhoto = Math.max(0, Math.min(photoPage, photoCount - 1));
+  const galleryCount = photoCount + Number(addingPhoto && photoCount > 0);
+  const activePhoto = Math.max(0, Math.min(photoPage, galleryCount - 1));
   const favoritePending = useRef(false);
   const favorite = item?.isFavorite === 1;
   const router = useRouter();
@@ -47,15 +50,39 @@ function ItemDetails({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    if (gallerySize.current.width === pageWidth && gallerySize.current.count === photoCount) return;
-    gallerySize.current = { width: pageWidth, count: photoCount };
+    if (gallerySize.current.width === pageWidth && gallerySize.current.count === galleryCount) return;
+    gallerySize.current = { width: pageWidth, count: galleryCount };
     if (photoPage !== activePhoto) setPhotoPage(activePhoto);
-    gallery.current?.scrollTo({ x: activePhoto * pageWidth, animated: false });
-  }, [activePhoto, photoCount, photoPage, pageWidth]);
+    if (!scrollToAddPage.current) gallery.current?.scrollTo({ x: activePhoto * pageWidth, animated: false });
+  }, [activePhoto, galleryCount, photoPage, pageWidth]);
 
   function showPhoto(index: number) {
-    setPhotoPage(index);
+    scrollToAddPage.current = false;
+    selectPhotoPage(index);
     gallery.current?.scrollTo({ x: index * pageWidth, animated: true });
+  }
+
+  function selectPhotoPage(index: number) {
+    setPhotoPage(index);
+    if (addingPhoto && !hasDraftPhoto && index < photoCount) setAddingPhoto(false);
+  }
+
+  function closePhotoForm() {
+    scrollToAddPage.current = false;
+    setPhotoPage((page) => Math.min(page, photoCount - 1));
+    setAddingPhoto(false);
+    setHasDraftPhoto(false);
+  }
+
+  function togglePhotoForm() {
+    if (addingPhoto) {
+      if (activePhoto < photoCount) showPhoto(photoCount);
+      else closePhotoForm();
+    } else {
+      scrollToAddPage.current = true;
+      setPhotoPage(photoCount);
+      setAddingPhoto(true);
+    }
   }
 
   type Details = NonNullable<Awaited<ReturnType<typeof getItemDetails>>>;
@@ -114,61 +141,76 @@ function ItemDetails({ id }: { id: string }) {
             </Pressable>
           </View>
           {favoriteError && <Text accessibilityRole="alert" style={screenStyles.body}>자주 찾는 물건 설정을 저장하지 못했어요. 다시 시도해 주세요.</Text>}
-          {item.photoPath ? (
-            <View style={styles.gallery} onLayout={({ nativeEvent }) => setGalleryWidth(nativeEvent.layout.width)}>
-              <ScrollView ref={gallery} horizontal pagingEnabled scrollEnabled={photoCount > 1}
-                showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="never"
-                onMomentumScrollEnd={({ nativeEvent }) => {
-                  setPhotoPage(Math.max(0, Math.min(photoCount - 1, Math.round(nativeEvent.contentOffset.x / pageWidth))));
-                }}>
-                {[item.photoPath, ...extraPhotos].map((path, index) => (
-                  <View key={path} style={{ width: pageWidth }} accessibilityElementsHidden={index !== activePhoto}
-                    importantForAccessibility={index === activePhoto ? 'auto' : 'no-hide-descendants'}>
-                    <ItemPhoto itemId={item.id} itemName={index ? `${item.name} 추가 ${index}` : item.name}
-                      previousPath={path} extra={index > 0}
-                      onSaved={(nextPath) => updateItem((previous) => index === 0 ? {
-                        photoPath: nextPath, extraPhotoPaths: previous.extraPhotoPaths?.filter((extraPath) => extraPath !== nextPath),
-                      } : {
-                        extraPhotoPaths: previous.extraPhotoPaths?.flatMap((currentPath) =>
-                          currentPath === path ? (nextPath ? [nextPath] : []) : [currentPath]),
-                      })} />
+          <View style={styles.photoSection}>
+            <Text accessibilityRole="header" style={screenStyles.sectionHeading}>사진</Text>
+            {item.photoPath ? (
+              <View style={styles.gallery} onLayout={({ nativeEvent }) => setGalleryWidth(nativeEvent.layout.width)}>
+                <ScrollView ref={gallery} testID="item-photo-gallery" horizontal pagingEnabled scrollEnabled={galleryCount > 1}
+                  showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="never"
+                  onContentSizeChange={(contentWidth) => {
+                    if (!scrollToAddPage.current || contentWidth < pageWidth * galleryCount - 1) return;
+                    scrollToAddPage.current = false;
+                    gallery.current?.scrollTo({ x: photoCount * pageWidth, animated: true });
+                  }}
+                  onMomentumScrollEnd={({ nativeEvent }) => {
+                    selectPhotoPage(Math.max(0, Math.min(galleryCount - 1, Math.round(nativeEvent.contentOffset.x / pageWidth))));
+                  }}>
+                  {[item.photoPath, ...extraPhotos].map((path, index) => (
+                    <View key={path} style={{ width: pageWidth }} accessibilityElementsHidden={index !== activePhoto}
+                      importantForAccessibility={index === activePhoto ? 'auto' : 'no-hide-descendants'}>
+                      <ItemPhoto itemId={item.id} itemName={index ? `${item.name} 추가 ${index}` : item.name}
+                        previousPath={path} extra={index > 0}
+                        onSaved={(nextPath) => updateItem((previous) => index === 0 ? {
+                          photoPath: nextPath, extraPhotoPaths: previous.extraPhotoPaths?.filter((extraPath) => extraPath !== nextPath),
+                        } : {
+                          extraPhotoPaths: previous.extraPhotoPaths?.flatMap((currentPath) =>
+                            currentPath === path ? (nextPath ? [nextPath] : []) : [currentPath]),
+                        })} />
+                    </View>
+                  ))}
+                  {addingPhoto && (
+                    <View testID="gallery-add-photo" style={{ width: pageWidth }} accessibilityElementsHidden={activePhoto !== photoCount}
+                      importantForAccessibility={activePhoto === photoCount ? 'auto' : 'no-hide-descendants'}>
+                      <ItemPhoto itemId={item.id} itemName={item.name} previousPath={null} extra fillEmptyPage
+                        onPhotoSelected={() => setHasDraftPhoto(true)} onCancelPreview={closePhotoForm} onSaved={(path) => {
+                        if (!path) return;
+                        scrollToAddPage.current = false;
+                        updateItem((previous) => ({ extraPhotoPaths: [...(previous.extraPhotoPaths ?? []), path] }));
+                        setAddingPhoto(false);
+                        setHasDraftPhoto(false);
+                      }} />
+                    </View>
+                  )}
+                </ScrollView>
+                <Pressable accessibilityRole="button"
+                  accessibilityLabel={addingPhoto && activePhoto === photoCount ? '사진 추가 취소' : undefined}
+                  accessibilityState={{ expanded: addingPhoto && activePhoto === photoCount }}
+                  onPress={togglePhotoForm} style={styles.morePhotos}>
+                  <Text style={styles.morePhotosLabel}>
+                    {addingPhoto ? (activePhoto === photoCount ? '사진 추가 취소' : '사진 추가 계속하기') : '＋ 사진 추가'}
+                  </Text>
+                </Pressable>
+                {galleryCount > 1 && (
+                  <View style={styles.galleryControls}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="이전 사진" disabled={activePhoto === 0}
+                      onPress={() => showPhoto(activePhoto - 1)} style={styles.galleryArrow}>
+                      <Text style={[styles.galleryArrowLabel, activePhoto === 0 && styles.disabledArrow]}>‹</Text>
+                    </Pressable>
+                    <Text accessibilityLiveRegion="polite" style={styles.galleryCount}>
+                      {activePhoto === photoCount ? '새 사진' : `${activePhoto + 1} / ${photoCount}`}
+                    </Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel="다음 사진" disabled={activePhoto === galleryCount - 1}
+                      onPress={() => showPhoto(activePhoto + 1)} style={styles.galleryArrow}>
+                      <Text style={[styles.galleryArrowLabel, activePhoto === galleryCount - 1 && styles.disabledArrow]}>›</Text>
+                    </Pressable>
                   </View>
-                ))}
-              </ScrollView>
-              {photoCount > 1 && (
-                <View style={styles.galleryControls}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="이전 사진" disabled={activePhoto === 0}
-                    onPress={() => showPhoto(activePhoto - 1)} style={styles.galleryArrow}>
-                    <Text style={[styles.galleryArrowLabel, activePhoto === 0 && styles.disabledArrow]}>‹</Text>
-                  </Pressable>
-                  <Text accessibilityLiveRegion="polite" style={styles.galleryCount}>{activePhoto + 1} / {photoCount}</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="다음 사진" disabled={activePhoto === photoCount - 1}
-                    onPress={() => showPhoto(activePhoto + 1)} style={styles.galleryArrow}>
-                    <Text style={[styles.galleryArrowLabel, activePhoto === photoCount - 1 && styles.disabledArrow]}>›</Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          ) : (
-            <ItemPhoto itemId={item.id} itemName={item.name} previousPath={null}
-              onSaved={(photoPath) => updateItem({ photoPath })} />
-          )}
-          {item.photoPath && (
-            <>
-              {addingPhoto && (
-                <ItemPhoto itemId={item.id} itemName={item.name} previousPath={null} extra onSaved={(path) => {
-                  if (!path) return;
-                  updateItem((previous) => ({ extraPhotoPaths: [...(previous.extraPhotoPaths ?? []), path] }));
-                  setPhotoPage(photoCount);
-                  setAddingPhoto(false);
-                }} />
-              )}
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: addingPhoto }}
-                onPress={() => setAddingPhoto((visible) => !visible)} style={styles.morePhotos}>
-                <Text style={styles.morePhotosLabel}>{addingPhoto ? '사진 추가 닫기' : '＋ 사진 추가'}</Text>
-              </Pressable>
-            </>
-          )}
+                )}
+              </View>
+            ) : (
+              <ItemPhoto itemId={item.id} itemName={item.name} previousPath={null}
+                onSaved={(photoPath) => updateItem({ photoPath })} />
+            )}
+          </View>
           <ItemLocation itemId={item.id} folderId={item.folderId} path={item.path} onMoved={(folder, path) => {
             updateItem({ folderId: folder.id, path });
           }} />
@@ -242,6 +284,7 @@ function DeleteItem({ itemId, itemName, onDeleted }: {
 }
 
 const styles = StyleSheet.create({
+  photoSection: { gap: 8 },
   gallery: { gap: 4 },
   galleryControls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
   galleryArrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
