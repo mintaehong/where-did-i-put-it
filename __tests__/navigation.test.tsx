@@ -13,6 +13,7 @@ import NewItemScreen from '../app/item/new';
 import RecentScreen from '../app/recent';
 import NewPlaceScreen from '../app/place/new';
 import StorageScreen from '../app/storage';
+import { readPhotoMarks, savePhotoMarks } from '../src/itemPhotoFiles';
 import { createChildFolder, createRootFolder, deleteChildFolder, deleteRootFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, updateFolderCover } from '../src/db/folders';
 import { askForItems, attachItemPhoto, createItem, createItems, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
 
@@ -44,6 +45,8 @@ jest.mock('expo-image-picker', () => ({
 }));
 jest.mock('../src/itemPhotoFiles', () => ({
   itemPhotoUri: (path: string) => `file:///documents/${path}`,
+  readPhotoMarks: jest.fn(async () => []),
+  savePhotoMarks: jest.fn(async () => {}),
 }));
 
 test('홈에서 자주 찾는 물건을 열고 별표를 해제하면 목록에서 사라진다', async () => {
@@ -309,10 +312,23 @@ test('앨범 사진을 미리 보고 물건과 함께 저장한다', async () =>
   await fireEvent.press(screen.getByRole('button', { name: '사진 제거' }));
   expect(screen.queryByLabelText('선택한 사진')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: /앨범에서 사진 추가/ }));
+  const changePhoto = async () => {
+    await fireEvent.press(screen.getByRole('button', { name: '사진 변경' }));
+    const onDismiss = screen.getByTestId('photo-replacement-sheet').props.onDismiss;
+    await fireEvent.press(screen.getByRole('button', { name: '앨범에서 사진 추가' }));
+    if (Platform.OS === 'ios') await act(onDismiss);
+  };
+  jest.mocked(launchImageLibraryAsync).mockResolvedValueOnce({ canceled: true, assets: null });
+  await changePhoto();
+  expect(screen.getByLabelText('선택한 사진')).toHaveProp('source', { uri: asset.uri });
+  const replacement = { ...asset, uri: 'file:///cache/replacement.jpg' };
+  jest.mocked(launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [replacement] });
+  await changePhoto();
+  expect(screen.getByLabelText('선택한 사진')).toHaveProp('source', { uri: replacement.uri });
   jest.mocked(listItems).mockResolvedValueOnce([watch]);
   await fireEvent.press(screen.getByRole('button', { name: '물건 저장' }));
 
-  expect(createItem).toHaveBeenCalledWith('home', '시계', { photo: asset, note: '' });
+  expect(createItem).toHaveBeenCalledWith('home', '시계', { photo: replacement, note: '' });
   expect(await screen.findByLabelText('시계 사진')).toHaveProp('source', { uri: 'file:///documents/images/watch.jpg' });
 });
 
@@ -327,10 +343,51 @@ test('사진 없는 물건의 상세에서 사진을 추가한다', async () => 
 
   await fireEvent.press(await screen.findByRole('button', { name: '앨범에서 사진 추가' }));
   expect(await screen.findByLabelText('선택한 사진')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '사진 크게 보기' }));
+  expect(screen.getByLabelText('확대 사진')).toHaveProp('source', { uri: asset.uri });
+  await fireEvent.press(screen.getByRole('button', { name: '사진 크게 보기 닫기' }));
+  await fireEvent.press(screen.getByRole('button', { name: '그리기' }));
+  expect(screen.getByRole('header', { name: '사진에 그리기' })).toBeOnTheScreen();
+  await fireEvent(screen.getByTestId('photo-markup-frame'), 'layout', { nativeEvent: { layout: { width: 100, height: 100 } } });
+  await fireEvent(screen.getByLabelText('그릴 사진'), 'load', { nativeEvent: { source: { width: 100, height: 100 } } });
+  const surface = screen.getByTestId('photo-markup-surface');
+  await fireEvent(surface, 'responderGrant', { nativeEvent: { locationX: 25, locationY: 25 } });
+  await fireEvent(surface, 'responderMove', { nativeEvent: { locationX: 50, locationY: 50 } });
+  await fireEvent(surface, 'responderRelease');
+  await fireEvent(surface, 'responderGrant', { nativeEvent: { locationX: 75, locationY: 75 } });
+  await fireEvent(surface, 'responderRelease');
+  await fireEvent.press(screen.getByRole('button', { name: /되돌리기/ }));
+  await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+  jest.mocked(readPhotoMarks).mockResolvedValueOnce([[{ x: 0.25, y: 0.25 }, { x: 0.5, y: 0.5 }]]);
   await fireEvent.press(screen.getByRole('button', { name: '사진 저장' }));
-  expect(attachItemPhoto).toHaveBeenCalledWith('passport', asset);
+  expect(attachItemPhoto).toHaveBeenCalledWith('passport', {
+    ...asset, marks: [[{ x: 0.25, y: 0.25 }, { x: 0.5, y: 0.5 }]],
+  });
   expect(await screen.findByLabelText('여권 사진')).toHaveProp('source', { uri: 'file:///documents/images/passport.jpg' });
   expect(screen.queryByRole('button', { name: '사진 저장' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '그리기' }));
+  await fireEvent(screen.getByLabelText('그릴 사진'), 'load', { nativeEvent: { source: { width: 100, height: 100 } } });
+  expect(screen.getByRole('button', { name: /되돌리기/ })).toBeEnabled();
+  await fireEvent.press(screen.getByRole('button', { name: /되돌리기/ }));
+  await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+  expect(savePhotoMarks).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: '사진 저장' }));
+  expect(savePhotoMarks).toHaveBeenCalledWith('images/passport.jpg', []);
+  for (const [index, path] of ['images/detail-1.jpg', 'images/detail-2.jpg'].entries()) {
+    jest.mocked(launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [asset] });
+    jest.mocked(attachItemPhoto).mockResolvedValueOnce(path);
+    await fireEvent.press(screen.getByRole('button', { name: '＋ 사진 추가' }));
+    await fireEvent.press(screen.getByRole('button', { name: '앨범에서 사진 추가' }));
+    await fireEvent.press(await screen.findByRole('button', { name: '사진 저장' }));
+    expect(attachItemPhoto).toHaveBeenLastCalledWith('passport', asset, 'extra');
+    expect(await screen.findByLabelText(`여권 추가 ${index + 1} 사진`)).toHaveProp('source', { uri: `file:///documents/${path}` });
+  }
+  expect(screen.getByText('3 / 3')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '이전 사진' }));
+  expect(screen.getByText('2 / 3')).toBeOnTheScreen();
+  expect(screen.getByLabelText('여권 추가 1 사진')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '이전 사진' }));
+  expect(screen.getByLabelText('여권 사진')).toBeOnTheScreen();
 });
 
 test('상세에서 사진 교체를 취소하거나 저장한다', async () => {
@@ -343,8 +400,8 @@ test('상세에서 사진 교체를 취소하거나 저장한다', async () => {
   await renderRouter({ 'item/[id]': ItemScreen }, { initialUrl: '/item/watch' });
 
   const chooseReplacement = async () => {
-    await fireEvent.press(await screen.findByRole('button', { name: '사진 바꾸기' }));
-    expect(screen.getByRole('header', { name: '사진 바꾸기' })).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: '사진 변경' }));
+    expect(screen.getByRole('header', { name: '사진 변경' })).toBeOnTheScreen();
     expect(screen).toHavePathname('/item/watch');
     expect(screen.getByLabelText('시계 사진')).toHaveProp('source', { uri: 'file:///documents/images/old.jpg' });
     const onDismiss = screen.getByTestId('photo-replacement-sheet').props.onDismiss;
@@ -673,9 +730,12 @@ test('여러 물건을 같은 위치에 연달아 저장하고 실패한 입력�
   const watch = { id: 'watch', name: '시계', photoPath: null };
   const passport = { id: 'passport', name: '여권', photoPath: null };
   const watchPhoto = { uri: 'file:///cache/watch.jpg', width: 100, height: 100 };
+  const extraPhoto = { uri: 'file:///cache/watch-back.jpg', width: 100, height: 100 };
   jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
   jest.mocked(createItems).mockRejectedValueOnce(new Error('save failed')).mockResolvedValueOnce(undefined);
-  jest.mocked(launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [watchPhoto] });
+  jest.mocked(launchImageLibraryAsync)
+    .mockResolvedValueOnce({ canceled: false, assets: [watchPhoto] })
+    .mockResolvedValueOnce({ canceled: false, assets: [extraPhoto] });
   await renderRouter({ storage: StorageScreen, 'item/new': NewItemScreen }, { initialUrl: '/storage' });
 
   await fireEvent.press(await screen.findByRole('button', { name: '물건 추가' }));
@@ -687,8 +747,10 @@ test('여러 물건을 같은 위치에 연달아 저장하고 실패한 입력�
   await fireEvent.press(screen.getByRole('button', { name: '손목시계' }));
   await fireEvent.changeText(screen.getByLabelText('담은 물건 이름'), watch.name);
   await fireEvent.press(screen.getByRole('button', { name: '앨범에서 사진 추가' }));
+  await fireEvent.press(screen.getByRole('button', { name: '＋ 사진 추가' }));
+  await fireEvent.press(screen.getByRole('button', { name: '앨범에서 사진 추가' }));
   await fireEvent.press(screen.getByRole('button', { name: watch.name }));
-  expect(screen.getByText('사진 1장')).toBeOnTheScreen();
+  expect(screen.getByText('사진 2장')).toBeOnTheScreen();
   await fireEvent.changeText(entry, passport.name);
   expect(screen.queryByRole('button', { name: '물건 2개 저장' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '목록에 물건 추가' }));
@@ -703,7 +765,7 @@ test('여러 물건을 같은 위치에 연달아 저장하고 실패한 입력�
   jest.mocked(listItems).mockResolvedValueOnce([watch, passport]);
   await save();
   expect(createItems).toHaveBeenLastCalledWith('home', [
-    { name: watch.name, note: '', photo: watchPhoto },
+    { name: watch.name, note: '', photo: watchPhoto, extraPhotos: [extraPhoto] },
     { name: passport.name, note: '' },
   ]);
   expect(screen).toHavePathname('/storage');

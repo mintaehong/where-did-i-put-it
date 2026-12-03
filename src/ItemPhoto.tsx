@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { attachItemPhoto, removeItemPhoto, replaceItemPhoto } from './db/items';
 import DeleteConfirmation from './DeleteConfirmation';
-import { itemPhotoUri, type SelectedPhoto } from './itemPhotoFiles';
+import { itemPhotoUri, readPhotoMarks, savePhotoMarks, type PhotoStroke, type SelectedPhoto } from './itemPhotoFiles';
 import { pickItemPhoto } from './pickItemPhoto';
+import PhotoMarkup, { fitPhoto, PhotoInk } from './PhotoMarkup';
 import { colors, screenStyles } from './theme';
 
 type PhotoProps = {
@@ -30,6 +31,10 @@ export default function ItemPhoto(props: PhotoProps) {
   const [preview, setPreview] = useState<SelectedPhoto>();
   const [viewingPhoto, setViewingPhoto] = useState(false);
   const [viewerHeight, setViewerHeight] = useState(0);
+  const [photoFrame, setPhotoFrame] = useState({ width: 0, height: 0 });
+  const [marking, setMarking] = useState(false);
+  const [savedMarks, setSavedMarks] = useState<{ path: string; marks: PhotoStroke[] }>();
+  const [draftMarks, setDraftMarks] = useState<PhotoStroke[]>();
   const [loadedPhoto, setLoadedPhoto] = useState<{ uri: string; ratio: number }>();
   const [showSources, setShowSources] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -46,10 +51,24 @@ export default function ItemPhoto(props: PhotoProps) {
   const disabled = busy || draft?.disabled;
   const existingUri = previousPath ? itemPhotoUri(previousPath) : undefined;
   const displayedUri = photo?.uri ?? existingUri;
-  const photoRatio = loadedPhoto?.uri === existingUri ? loadedPhoto?.ratio ?? 1 : 1;
+  const existingMarks = savedMarks?.path === previousPath ? savedMarks?.marks ?? [] : [];
+  const displayedMarks = photo ? photo.marks ?? [] : draftMarks ?? existingMarks;
+  const showingPreview = Boolean(photo || draftMarks);
+  const displayedRatio = loadedPhoto?.uri === displayedUri ? loadedPhoto?.ratio : undefined;
+  const photoRatio = displayedRatio ?? 1;
   const viewerMaxHeight = windowHeight * 0.72;
   const viewerWidth = Math.min(520, windowWidth - 40, Math.max(144, viewerMaxHeight * photoRatio));
   const frameHeight = Math.min(viewerMaxHeight, Math.max(96, viewerWidth / photoRatio));
+
+  useEffect(() => {
+    if (!previousPath) return;
+    let active = true;
+    readPhotoMarks(previousPath).then(
+      (marks) => { if (active) setSavedMarks({ path: previousPath, marks }); },
+      () => { if (active) setSavedMarks({ path: previousPath, marks: [] }); },
+    );
+    return () => { active = false; };
+  }, [previousPath]);
 
   async function runPhotoAction(action: () => Promise<void>, errorMessage?: string) {
     if (pending.current || draft?.disabled) return;
@@ -69,7 +88,12 @@ export default function ItemPhoto(props: PhotoProps) {
   }
 
   function choose(source: PhotoSource) {
-    return runPhotoAction(async () => setPhoto(await pickItemPhoto(source)));
+    return runPhotoAction(async () => {
+      const selected = await pickItemPhoto(source);
+      if (!selected) return;
+      setPhoto(selected);
+      setDraftMarks(undefined);
+    });
   }
 
   function selectReplacement(source: PhotoSource) {
@@ -108,10 +132,11 @@ export default function ItemPhoto(props: PhotoProps) {
   function deletePhoto() {
     if (!detail || !previousPath) return;
     return runPhotoAction(async () => {
-      if (detail.extra) await removeItemPhoto(detail.itemId, previousPath, 'extra');
-      else await removeItemPhoto(detail.itemId, previousPath);
+      const promoted = detail.extra
+        ? await removeItemPhoto(detail.itemId, previousPath, 'extra')
+        : await removeItemPhoto(detail.itemId, previousPath);
       setConfirmDelete(false);
-      detail.onSaved(null);
+      detail.onSaved(promoted ?? null);
     }, '사진을 삭제하지 못했어요. 다시 시도해 주세요.');
   }
 
@@ -121,34 +146,70 @@ export default function ItemPhoto(props: PhotoProps) {
         <Text style={screenStyles.body}>사진을 불러오지 못했어요.</Text>
       </View>
     ) : (
-      <Image
+      <View style={styles.photo} onLayout={({ nativeEvent }) => setPhotoFrame(nativeEvent.layout)}>
+        <Image
         key={displayedUri}
         accessible
         accessibilityLabel={photo ? '선택한 사진' : `${detail?.itemName} 사진`}
         source={{ uri: displayedUri }}
-        style={styles.photo}
+        style={StyleSheet.absoluteFill}
         resizeMode="contain"
         onLoad={({ nativeEvent: { source } }) => {
           if (source.width > 0 && source.height > 0) setLoadedPhoto({ uri: displayedUri, ratio: source.width / source.height });
         }}
         onError={() => setFailedUri(displayedUri)}
-      />
+        />
+        {displayedRatio && displayedMarks.length > 0 && <PhotoInk strokes={displayedMarks} {...fitPhoto(photoFrame, displayedRatio)} />}
+      </View>
     )
   );
 
-  const canViewPhoto = detail && existingUri && !photo && existingUri !== failedUri;
+  const canViewPhoto = Boolean(displayedUri && displayedUri !== failedUri);
+  const viewerMarksSize = fitPhoto({ width: Math.max(0, viewerWidth - 8), height: viewerHeight }, photoRatio);
+  const changePhotoButton = (
+    <Pressable accessibilityRole="button" accessibilityLabel="사진 변경" disabled={disabled} onPress={() => {
+      if (replacementSource.current) return;
+      setError(undefined);
+      sheetOffset.setValue(windowHeight);
+      setShowSources(true);
+    }} style={({ pressed }) => [styles.photoButton, styles.replacePhoto, (pressed || disabled) && styles.dimmed]}>
+      <Text accessible={false} style={styles.replaceIcon}>↻</Text>
+      <Text style={styles.choiceLabel}>사진 변경</Text>
+    </Pressable>
+  );
+
+  function finishMarkup(marks: PhotoStroke[]) {
+    if (photo) {
+      setPhoto({ ...photo, marks });
+    } else setDraftMarks(marks);
+    setMarking(false);
+  }
   return (
     <View style={styles.photoPanel}>
       {draft?.title && <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{draft.title}</Text>}
-      {canViewPhoto ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="사진 크게 보기" onPress={() => setViewingPhoto(true)}>
-          {photoImage}
-          <View importantForAccessibility="no-hide-descendants" style={styles.expandBadge}>
-            <Text style={styles.expandIcon}>⤢</Text>
-          </View>
-        </Pressable>
-      ) : photoImage}
-      {existingUri && (
+      {displayedUri && marking && (
+        <PhotoMarkup uri={displayedUri} initial={displayedMarks} onDone={finishMarkup}
+          onCancel={() => { setMarking(false); setError(undefined); }} />
+      )}
+      {displayedUri && <View>
+        {canViewPhoto ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="사진 크게 보기" onPress={() => setViewingPhoto(true)}>
+            {photoImage}
+            <View importantForAccessibility="no-hide-descendants" style={styles.expandBadge}>
+              <Text style={styles.expandIcon}>⤢</Text>
+            </View>
+          </Pressable>
+        ) : photoImage}
+        {canViewPhoto && (
+          <Pressable accessibilityRole="button" accessibilityLabel="그리기" accessibilityHint="사진 위에 손가락으로 표시해요."
+            disabled={disabled || (!showingPreview && savedMarks?.path !== previousPath)}
+            onPress={() => { setError(undefined); setMarking(true); }} style={styles.drawBadge}>
+            <Text accessible={false} style={styles.drawGlyph}>✎</Text>
+            <Text style={styles.choiceLabel}>그리기</Text>
+          </Pressable>
+        )}
+      </View>}
+      {displayedUri && viewingPhoto && (
         <Modal visible={viewingPhoto} transparent animationType="fade" onRequestClose={() => setViewingPhoto(false)}>
           <SafeAreaView style={styles.viewerOverlay}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setViewingPhoto(false)} />
@@ -166,62 +227,76 @@ export default function ItemPhoto(props: PhotoProps) {
                   showsVerticalScrollIndicator={false}
                   contentInsetAdjustmentBehavior="never"
                 >
-                  <Image
+                  <View style={{ width: '100%', height: viewerHeight }}>
+                    <Image
                     accessible
                     accessibilityLabel="확대 사진"
-                    source={{ uri: existingUri }}
-                    style={{ width: '100%', height: viewerHeight }}
+                    source={{ uri: displayedUri }}
+                    style={StyleSheet.absoluteFill}
                     resizeMode="contain"
-                  />
+                    />
+                    {displayedMarks.length > 0 && <PhotoInk strokes={displayedMarks} {...viewerMarksSize} />}
+                  </View>
                 </ScrollView>
               ) : (
-                <Image
+                <View style={styles.viewerPhoto} onLayout={({ nativeEvent }) => setViewerHeight(nativeEvent.layout.height)}>
+                  <Image
                   accessible
                   accessibilityLabel="확대 사진"
-                  source={{ uri: existingUri }}
-                  style={styles.viewerPhoto}
+                  source={{ uri: displayedUri }}
+                  style={StyleSheet.absoluteFill}
                   resizeMode="contain"
-                />
+                  />
+                  {displayedMarks.length > 0 && <PhotoInk strokes={displayedMarks} {...viewerMarksSize} />}
+                </View>
               )}
             </View>
           </SafeAreaView>
         </Modal>
       )}
-      {photo ? (
-          <View style={styles.previewBar}>
-            <Text style={[styles.label, styles.previewLabel]}>미리보기</Text>
+      {showingPreview ? (
+          <View style={styles.photoActions}>
+            {changePhotoButton}
             {detail && <Pressable
               accessibilityRole="button"
               accessibilityLabel="사진 저장"
               disabled={busy || displayedUri === failedUri}
               onPress={() => runPhotoAction(async () => {
+                if (draftMarks && previousPath && !photo) {
+                  await savePhotoMarks(previousPath, draftMarks);
+                  setSavedMarks({ path: previousPath, marks: draftMarks });
+                  setDraftMarks(undefined);
+                  return;
+                }
+                if (!photo) return;
                 const path = previousPath
                   ? await (detail.extra
                     ? replaceItemPhoto(detail.itemId, previousPath, photo, 'extra')
                     : replaceItemPhoto(detail.itemId, previousPath, photo))
-                  : await attachItemPhoto(detail.itemId, photo);
+                  : await (detail.extra ? attachItemPhoto(detail.itemId, photo, 'extra') : attachItemPhoto(detail.itemId, photo));
                 detail.onSaved(path);
                 setPhoto(undefined);
                 setShowSources(false);
               }, '사진을 저장하지 못했어요. 다시 시도해 주세요.')}
               style={({ pressed }) => [
-                styles.iconButton, styles.saveButton, (busy || pressed || displayedUri === failedUri) && styles.dimmed,
+                styles.photoButton, styles.saveButton, (busy || pressed || displayedUri === failedUri) && styles.dimmed,
               ]}
             >
-              <Text style={styles.saveIcon}>✓</Text>
+              <Text style={styles.choiceLabel}>사진 저장</Text>
             </Pressable>}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={detail ? '사진 선택 취소' : '사진 제거'}
+              accessibilityLabel={draftMarks ? '그리기 취소' : detail ? '사진 선택 취소' : '사진 제거'}
               disabled={disabled}
               onPress={() => {
                 setPhoto(undefined);
+                setDraftMarks(undefined);
                 setError(undefined);
                 setShowSources(false);
               }}
-              style={({ pressed }) => [styles.iconButton, styles.cancelButton, (disabled || pressed) && styles.dimmed]}
+              style={({ pressed }) => [styles.photoButton, (disabled || pressed) && styles.dimmed]}
             >
-              <Text style={styles.cancelIcon}>×</Text>
+              <Text style={styles.choiceLabel}>{detail ? '취소' : '사진 빼기'}</Text>
             </Pressable>
           </View>
       ) : !previousPath ? (
@@ -231,15 +306,7 @@ export default function ItemPhoto(props: PhotoProps) {
         </>
       ) : (
         <View style={styles.photoActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="사진 바꾸기" disabled={busy} onPress={() => {
-            if (replacementSource.current) return;
-            setError(undefined);
-            sheetOffset.setValue(windowHeight);
-            setShowSources(true);
-          }} style={({ pressed }) => [styles.photoButton, styles.replacePhoto, (pressed || busy) && styles.dimmed]}>
-            <Text accessible={false} style={styles.replaceIcon}>↻</Text>
-            <Text style={styles.choiceLabel}>사진 바꾸기</Text>
-          </Pressable>
+          {changePhotoButton}
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => {
             if (replacementSource.current) return;
             setError(undefined);
@@ -249,9 +316,8 @@ export default function ItemPhoto(props: PhotoProps) {
           </Pressable>
         </View>
       )}
-      {error && !confirmDelete && <Text accessibilityRole="alert" style={screenStyles.body}>{error}</Text>}
-      {previousPath && (
-        <>
+      {error && !confirmDelete && !marking && <Text accessibilityRole="alert" style={screenStyles.body}>{error}</Text>}
+      {displayedUri && (
           <Modal
             testID="photo-replacement-sheet"
             visible={showSources}
@@ -269,7 +335,7 @@ export default function ItemPhoto(props: PhotoProps) {
               >
                 <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet} accessibilityViewIsModal>
                   <View style={styles.sheetContent}>
-                    <Text accessibilityRole="header" style={styles.dialogTitle}>사진 바꾸기</Text>
+                    <Text accessibilityRole="header" style={styles.dialogTitle}>사진 변경</Text>
                     <PhotoChoices disabled={!showSources || busy} onChoose={selectReplacement} />
                     <Pressable accessibilityRole="button" onPress={() => setShowSources(false)} style={styles.dialogButton}>
                       <Text style={styles.sourceLabel}>취소</Text>
@@ -279,6 +345,8 @@ export default function ItemPhoto(props: PhotoProps) {
               </Animated.View>
             </View>
           </Modal>
+      )}
+      {previousPath && (
           <DeleteConfirmation
             visible={confirmDelete}
             title="사진을 삭제할까요?"
@@ -289,7 +357,6 @@ export default function ItemPhoto(props: PhotoProps) {
             onCancel={cancelDelete}
             onConfirm={deletePhoto}
           />
-        </>
       )}
     </View>
   );
@@ -347,6 +414,12 @@ function PhotoSourceIcon({ source }: { source: PhotoSource }) {
 }
 
 const styles = StyleSheet.create({
+  drawBadge: {
+    position: 'absolute', top: 8, left: 8, minHeight: 44, paddingHorizontal: 10,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12,
+  },
+  drawGlyph: { color: colors.text, fontSize: 18, fontWeight: '700' },
   expandBadge: {
     position: 'absolute', right: 8, bottom: 8, width: 34, height: 34, borderRadius: 17,
     backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
@@ -364,7 +437,7 @@ const styles = StyleSheet.create({
   },
   viewerCloseIcon: { color: colors.surface, fontSize: 24 },
   viewerPhoto: { flex: 1, width: '100%', borderRadius: 16, overflow: 'hidden' },
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 16, backgroundColor: colors.surface },
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 16, backgroundColor: colors.surface, overflow: 'hidden' },
   placeholder: { padding: 20, borderRadius: 16, backgroundColor: colors.surface },
   photoPanel: { gap: 10, padding: 14, borderRadius: 16, backgroundColor: '#FFF8E9' },
   photoChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -405,7 +478,7 @@ const styles = StyleSheet.create({
     minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 12, paddingHorizontal: 12,
     backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
   },
-  replacePhoto: { flexDirection: 'row', gap: 6 },
+  replacePhoto: { marginRight: 'auto', flexDirection: 'row', gap: 6 },
   deletePhotoButton: { borderColor: '#DDBCB3' },
   replaceIcon: { color: colors.text, fontSize: 17, fontWeight: '700' },
   photoActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 6 },
@@ -415,13 +488,7 @@ const styles = StyleSheet.create({
   dialogTitle: { color: colors.text, fontSize: 19, fontWeight: '700' },
   dialogButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 12, paddingHorizontal: 16 },
   deleteLabel: { color: colors.accent, fontSize: 14, fontWeight: '700' },
-  previewBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  previewLabel: { flex: 1 },
-  iconButton: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  saveButton: { backgroundColor: '#2D6654' },
-  cancelButton: { backgroundColor: colors.surface },
-  saveIcon: { color: '#FFFFFF', fontSize: 23, fontWeight: '700' },
-  cancelIcon: { color: colors.text, fontSize: 25 },
+  saveButton: { backgroundColor: colors.primary },
   dimmed: { opacity: 0.5 },
   label: { color: colors.text, fontSize: 16, fontWeight: '700' },
 });

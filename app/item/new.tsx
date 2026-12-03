@@ -27,6 +27,7 @@ function NewItem({ folderId }: { folderId?: string }) {
   const [path, setPath] = useState<FolderPath>([]);
   const [rows, setRows] = useState<DraftRow[]>([]);
   const [expanded, setExpanded] = useState<number>();
+  const [addingPhotoFor, setAddingPhotoFor] = useState<number>();
   const [entry, setEntry] = useState('');
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -78,10 +79,37 @@ function NewItem({ folderId }: { folderId?: string }) {
   }
 
   function details(row: DraftRow) {
+    const extras = row.extraPhotos ?? [];
     return (
       <>
-        <ItemPhoto title="사진 추가" photo={row.photo} onChange={(photo) => updateRow(row.id, { photo })}
+        <ItemPhoto title="사진 추가" photo={row.photo} onChange={(photo) => {
+          if (!photo && extras.length) updateRow(row.id, { photo: extras[0], extraPhotos: extras.slice(1) });
+          else updateRow(row.id, { photo });
+        }}
           disabled={saving} onPickingChange={setPhotoPicking} />
+        {extras.map((photo, index) => (
+          <ItemPhoto key={index} photo={photo}
+            onChange={(updated) => updateRow(row.id, {
+              extraPhotos: extras.flatMap((current, position) => position === index ? (updated ? [updated] : []) : [current]),
+            })}
+            disabled={saving} onPickingChange={setPhotoPicking} />
+        ))}
+        {row.photo && (
+          <>
+            {addingPhotoFor === row.id && (
+              <ItemPhoto onChange={(photo) => {
+                if (!photo) return;
+                updateRow(row.id, { extraPhotos: [...extras, photo] });
+                setAddingPhotoFor(undefined);
+              }} disabled={saving} onPickingChange={setPhotoPicking} />
+            )}
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: addingPhotoFor === row.id }}
+              disabled={saving || picking} onPress={() => setAddingPhotoFor(addingPhotoFor === row.id ? undefined : row.id)}
+              style={styles.morePhotos}>
+              <Text style={styles.label}>{addingPhotoFor === row.id ? '사진 추가 닫기' : '＋ 사진 추가'}</Text>
+            </Pressable>
+          </>
+        )}
         <ItemNote note={row.note} onChange={(note) => updateRow(row.id, { note })} disabled={saving} />
       </>
     );
@@ -93,9 +121,11 @@ function NewItem({ folderId }: { folderId?: string }) {
     setSaving(true);
     setSaveError(false);
     try {
-      const drafts: ItemDraft[] = rows.map(({ name, note, photo }) => ({ name: name.trim(), note, photo }));
+      const drafts: ItemDraft[] = rows.map(({ name, note, photo, extraPhotos }) => ({
+        name: name.trim(), note, photo, ...(extraPhotos?.length ? { extraPhotos } : {}),
+      }));
       const first = drafts[0];
-      if (drafts.length === 1) {
+      if (drafts.length === 1 && !first.extraPhotos?.length) {
         await createItem(destination.id, first.name, { photo: first.photo, note: first.note });
       } else {
         await createItems(destination.id, drafts);
@@ -153,7 +183,8 @@ function NewItem({ folderId }: { folderId?: string }) {
               <Text accessibilityRole="header" style={screenStyles.sectionHeading}>저장할 물건 {rows.length}개</Text>
               <View style={styles.list}>
                 {rows.map((row, index) => {
-                  const photoStatus = row.photo ? '사진 1장' : '사진 없음';
+                  const photoCount = Number(Boolean(row.photo)) + (row.extraPhotos?.length ?? 0);
+                  const photoStatus = photoCount ? `사진 ${photoCount}장` : '사진 없음';
                   return (
                     <View key={row.id} style={index > 0 && styles.divider}>
                       <Pressable accessibilityRole="button" accessibilityLabel={row.name.trim() || '이름 없는 물건'}
@@ -211,6 +242,7 @@ const styles = StyleSheet.create({
   listRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8 },
   itemName: { flex: 1, gap: 2 },
   photoHint: { color: colors.muted, fontSize: 13 },
+  morePhotos: { minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft, borderRadius: 12 },
   indicator: { color: colors.muted, fontSize: 15 },
   details: { gap: 10, paddingHorizontal: 12, paddingBottom: 8 },
   editInput: { minHeight: 44, paddingHorizontal: 4, borderBottomWidth: 1, borderColor: colors.border, fontSize: 16, color: colors.text },

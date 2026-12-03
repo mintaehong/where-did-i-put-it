@@ -56,13 +56,13 @@ export function CoverPhotoRow({ menu, photoUri, disabled, photoLabel = '선택�
       )}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={photoUri ? '대표 사진 바꾸기' : '사진을 대표 이미지로 사용'}
+        accessibilityLabel={photoUri ? '대표 사진 변경' : '사진을 대표 이미지로 사용'}
         accessibilityState={{ expanded: menu.open }}
         disabled={disabled}
         onPress={menu.show}
         style={[styles.photoAction, !photoUri && styles.choosePhotoAction]}
       >
-        <Text style={styles.photoActionLabel}>{photoUri ? '바꾸기' : '＋  사진을 대표 이미지로 사용'}</Text>
+        <Text style={styles.photoActionLabel}>{photoUri ? '사진 변경' : '＋  사진을 대표 이미지로 사용'}</Text>
       </Pressable>
     </View>
   );
