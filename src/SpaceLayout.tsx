@@ -15,8 +15,7 @@ const minTileHeight = 76;
 const inset = 12;
 const rowHeight = 104;
 const maxBoardWidth = 1200;
-const zoomLevels = [1, 0.8, 0.6, 0.45];
-const minZoom = zoomLevels[zoomLevels.length - 1];
+const minZoom = 0.45;
 const moveActions = [
   { name: 'left', label: '왼쪽으로 옮기기', x: -16, y: 0 },
   { name: 'right', label: '오른쪽으로 옮기기', x: 16, y: 0 },
@@ -32,15 +31,6 @@ const resizeActions = [
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
 const fitSize = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-function hasTwoTouches(event: GestureResponderEvent) {
-  return event.nativeEvent.touches?.length === 2;
-}
-
-function pinchDistance(event: GestureResponderEvent) {
-  if (!hasTwoTouches(event)) return 0;
-  const [first, second] = event.nativeEvent.touches;
-  return Math.hypot(first.pageX - second.pageX, first.pageY - second.pageY);
-}
 type OutlinePart = 'left' | 'right' | 'top' | 'bottom' | OutlineCorner;
 type LayoutSelection = { folderId: string; part?: never } | { part: OutlinePart; folderId?: never };
 type TileBounds = { x: number; y: number; width: number; height: number };
@@ -106,7 +96,6 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   const [blocked, setBlocked] = useState(false);
   const [draggingOutline, setDraggingOutline] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const outlineDrag = useRef<OutlineDrag | null>(null);
   const [selection, setSelection] = useState<LayoutSelection>();
   const [editorSize, setEditorSize] = useState<{ width: number; height: number }>();
@@ -388,7 +377,6 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
           setSelection(positions[0] ? { folderId: positions[0].id } : undefined);
           setBlocked(false);
           setZoom(1);
-          pinch.current = null;
           setDraft(positions);
         }} style={styles.edit}>
           <Text style={styles.label}>배치 편집</Text>
@@ -401,41 +389,17 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
         <Modal animationType="fade" presentationStyle="fullScreen" onRequestClose={cancel}>
           <SafeAreaView style={styles.editor} accessibilityViewIsModal>
             <Text accessibilityRole="header" style={[screenStyles.sectionHeading, styles.editorTitle]}>배치 편집</Text>
-            <View testID="layout-editor-canvas" style={styles.editorCanvas}
-              onLayout={({ nativeEvent }) => setEditorSize(nativeEvent.layout)}
-              onStartShouldSetResponderCapture={(event) => !saving && hasTwoTouches(event)}
-              onMoveShouldSetResponderCapture={(event) => !saving && hasTwoTouches(event)}
-              onResponderGrant={(event) => {
-                const distance = pinchDistance(event);
-                pinch.current = distance > 0 ? { distance, zoom } : null;
-              }}
-              onResponderMove={(event) => {
-                const distance = pinchDistance(event);
-                if (!(distance > 0)) return;
-                const start = pinch.current ?? { distance, zoom };
-                pinch.current = start;
-                setZoom(fitSize(start.zoom * distance / start.distance, minZoom, 1));
-              }}
-              onResponderEnd={() => { pinch.current = null; }}
-              onResponderRelease={() => { pinch.current = null; }}
-              onResponderTerminate={() => { pinch.current = null; }}>
-              <View style={{ width: (activeDrag?.outline.width ?? boardWidth) * editorScale, height: (activeDrag?.outline.height ?? boardHeight) * editorScale }}>
-                {renderBoard(draft, true)}
+            <View style={styles.workspace}>
+              <ZoomSlider zoom={zoom} disabled={saving || draggingOutline} onChange={setZoom} />
+              <View style={styles.editorCanvas} onLayout={({ nativeEvent }) => setEditorSize(nativeEvent.layout)}>
+                <View style={{ width: (activeDrag?.outline.width ?? boardWidth) * editorScale, height: (activeDrag?.outline.height ?? boardHeight) * editorScale }}>
+                  {renderBoard(draft, true)}
+                </View>
+                {blocked && <Text accessibilityRole="alert" style={styles.wallHint}>벽과 겹치는 공간을 이 화면에서 끌어 옮겨 주세요.</Text>}
               </View>
-              {blocked && <Text accessibilityRole="alert" style={styles.wallHint}>벽과 겹치는 공간을 이 화면에서 끌어 옮겨 주세요.</Text>}
             </View>
             {error && <Text accessibilityRole="alert" style={screenStyles.body}>배치를 저장하지 못했어요. 다시 시도해 주세요.</Text>}
             <View style={styles.editorFooter}>
-              <View style={styles.zoomControls}>
-                <Pressable accessibilityRole="button" disabled={saving || draggingOutline || zoom === minZoom}
-                  onPress={() => setZoom((current) => zoomLevels.find((level) => level < current - 0.001) ?? minZoom)} style={styles.edit}>
-                  <Text style={styles.label}>축소</Text>
-                </Pressable>
-                {zoom < 1 && <Pressable accessibilityRole="button" disabled={saving || draggingOutline}
-                  onPress={() => setZoom(1)} style={styles.edit}>
-                  <Text style={styles.label}>화면 맞춤</Text>
-                </Pressable>}
-              </View>
               <Pressable accessibilityRole="button" disabled={saving || draggingOutline} onPress={finish} style={[styles.edit, styles.done]}>
                 <Text style={styles.label}>{saving ? '저장 중' : '완료'}</Text>
               </Pressable>
@@ -447,6 +411,70 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
         </Modal>
       )}
     </View>
+  );
+}
+
+function ZoomSlider({ zoom, disabled, onChange }: { zoom: number; disabled: boolean; onChange: (value: number) => void }) {
+  const trackInset = 12;
+  const [width, setWidth] = useState(0);
+  const origin = useRef<number | undefined>(undefined);
+  const percent = Math.round(zoom * 100);
+  const progress = `${(zoom - minZoom) / (1 - minZoom) * 100}%` as const;
+
+  function update(location: number) {
+    if (disabled || width <= trackInset * 2 || !Number.isFinite(location)) return;
+    const fraction = clamp((location - trackInset) / (width - trackInset * 2), 1);
+    onChange(minZoom + fraction * (1 - minZoom));
+  }
+
+  return (
+    <View style={styles.zoomRow}>
+      <ZoomButton increase={false} disabled={disabled || zoom <= minZoom} onPress={() => onChange(fitSize(zoom - 0.1, minZoom, 1))} />
+      <View accessible accessibilityRole="adjustable" accessibilityLabel="배치도 배율"
+        accessibilityState={{ disabled }} accessibilityValue={{ min: 45, max: 100, now: percent }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={({ nativeEvent }) => {
+          if (disabled) return;
+          const delta = nativeEvent.actionName === 'increment' ? 0.05 : -0.05;
+          onChange(fitSize(zoom + delta, minZoom, 1));
+        }}
+        style={styles.zoomSlider} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+        onStartShouldSetResponder={() => !disabled}
+        onResponderGrant={({ nativeEvent }) => {
+          origin.current = nativeEvent.pageX - nativeEvent.locationX;
+          update(nativeEvent.locationX);
+        }}
+        onResponderMove={({ nativeEvent }) => {
+          if (origin.current !== undefined) update(nativeEvent.pageX - origin.current);
+        }}
+        onResponderRelease={({ nativeEvent }) => {
+          if (origin.current !== undefined) update(nativeEvent.pageX - origin.current);
+          origin.current = undefined;
+        }}
+        onResponderTerminate={() => { origin.current = undefined; }}>
+        <View pointerEvents="none" style={[styles.zoomTrack, { left: trackInset, right: trackInset }]}>
+          <View style={[styles.zoomFill, { width: progress }]} />
+          <View style={[styles.zoomThumb, { left: progress }]} />
+        </View>
+      </View>
+      <ZoomButton increase disabled={disabled || zoom >= 1} onPress={() => onChange(fitSize(zoom + 0.1, minZoom, 1))} />
+      <Text style={styles.zoomValue} importantForAccessibility="no" accessibilityElementsHidden>{percent}%</Text>
+    </View>
+  );
+}
+
+function ZoomButton({ increase, disabled, onPress }: { increase: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={increase ? '배치도 확대' : '배치도 축소'}
+      disabled={disabled} onPress={onPress} style={[styles.zoomButton, disabled && styles.zoomButtonDisabled]}>
+      <View pointerEvents="none" style={styles.zoomIcon}>
+        <View style={styles.zoomLens}>
+          <View style={styles.zoomMinus} />
+          {increase && <View style={styles.zoomPlus} />}
+        </View>
+        <View style={styles.zoomHandle} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -475,7 +503,7 @@ function useTileDrag(enabled: boolean, scale: number, onSelect: () => void, onDr
       setOffset(undefined);
     },
     onPanResponderTerminate: () => setOffset(undefined),
-    onPanResponderTerminationRequest: hasTwoTouches,
+    onPanResponderTerminationRequest: () => false,
   }), []);
   return { offset, handlers: drag.panHandlers };
 }
@@ -534,7 +562,7 @@ function OutlineGrip({ part, label, corner = false, x, y, boardWidth, boardHeigh
         drag.current = undefined;
         onCancel();
       }}
-      onResponderTerminationRequest={hasTwoTouches}
+      onResponderTerminationRequest={() => false}
       accessibilityActions={[{ name: 'increment', label: corner ? '모서리 들이기' : '벽 늘리기' },
         { name: 'decrement', label: corner ? '모서리 펴기' : '벽 줄이기' }]}
       onAccessibilityAction={({ nativeEvent }) => {
@@ -618,8 +646,21 @@ const styles = StyleSheet.create({
   editor: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 16, gap: 12 },
   editorTitle: { textAlign: 'center', paddingVertical: 12 },
   editorFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingBottom: 8 },
-  zoomControls: { flex: 1, flexDirection: 'row', gap: 4 },
-  editorCanvas: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  workspace: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface },
+  zoomRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
+  zoomButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  zoomButtonDisabled: { opacity: 0.45 },
+  zoomIcon: { width: 22, height: 22 },
+  zoomLens: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  zoomMinus: { width: 7, height: 1.5, borderRadius: 1, backgroundColor: colors.text },
+  zoomPlus: { position: 'absolute', width: 1.5, height: 7, borderRadius: 1, backgroundColor: colors.text },
+  zoomHandle: { position: 'absolute', width: 8, height: 1.5, right: 0, bottom: 4, borderRadius: 1, backgroundColor: colors.text, transform: [{ rotate: '45deg' }] },
+  zoomSlider: { flex: 1, height: 44, justifyContent: 'center' },
+  zoomTrack: { position: 'absolute', height: 5, borderRadius: 3, backgroundColor: colors.border, justifyContent: 'center' },
+  zoomFill: { height: 5, borderRadius: 3, backgroundColor: colors.accent },
+  zoomThumb: { position: 'absolute', width: 20, height: 20, marginLeft: -10, borderRadius: 10, borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.surface },
+  zoomValue: { minWidth: 44, textAlign: 'right', color: colors.muted, fontVariant: ['tabular-nums'] },
+  editorCanvas: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.background },
   edit: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 10 },
   done: { backgroundColor: colors.primary },
   label: { color: colors.text, fontWeight: '700', fontSize: 14 },
