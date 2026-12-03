@@ -224,23 +224,45 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   await fireEvent(screen.getByLabelText('안방'), 'accessibilityAction', { nativeEvent: { actionName: 'down' } });
   await fireEvent(screen.getByLabelText('안방'), 'accessibilityAction', { nativeEvent: { actionName: 'taller' } });
   expect(screen.getByText(/^\d+ × 96$/)).toBeOnTheScreen();
-  expect(screen.getByLabelText('높이')).toHaveProp('value', '96');
-  await fireEvent.changeText(screen.getByLabelText('높이'), '110');
+  expect(screen.queryByLabelText('높이')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '완료' }));
-  expect(saveFolderLayout).toHaveBeenCalledWith('home', [{ id: 'bedroom', x: expect.closeTo(0.05), y: 16, width: expect.any(Number), height: 110 }]);
+  expect(saveFolderLayout).toHaveBeenCalledWith('home', [{ id: 'bedroom', x: expect.closeTo(0.05), y: 16, width: expect.any(Number), height: 96 }]);
   expect(screen.queryByRole('header', { name: '배치 편집' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
-  expect(screen.getByLabelText('높이')).toHaveProp('value', '110');
+  expect(screen.getByText(/^\d+ × 96$/)).toBeOnTheScreen();
   await fireEvent(screen.getByLabelText('안방'), 'accessibilityAction', { nativeEvent: { actionName: 'up' } });
   expect(screen.getByLabelText('위쪽 벽')).toBeOnTheScreen();
   expect(screen.getByLabelText('왼쪽 위 모서리')).toBeOnTheScreen();
   expect(screen.getByLabelText('왼쪽 아래 모서리')).toBeOnTheScreen();
+  const topWall = screen.getByLabelText('위쪽 벽');
+  const tap = { nativeEvent: { pageX: 100, pageY: 100 } };
+  await fireEvent(topWall, 'responderGrant', tap);
+  await fireEvent(topWall, 'responderRelease', tap);
+  expect(topWall).toHaveProp('accessibilityState', { selected: true });
+  await fireEvent(screen.getByLabelText('안방'), 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
+  expect(screen.getByLabelText('안방')).toHaveProp('accessibilityState', { selected: true });
+  expect(topWall).toHaveProp('accessibilityState', { selected: false });
   await fireEvent(screen.getByLabelText('왼쪽 벽'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
   const wall = screen.getByLabelText('오른쪽 벽');
   const board = screen.getByTestId('layout-edit-board');
   const startWidth = Number(StyleSheet.flatten(board.props.style).width);
+  const fitTransform = StyleSheet.flatten(board.props.style).transform;
+  const canvas = screen.getByTestId('layout-editor-canvas');
+  const pinchAt = (...points: number[]) => ({ nativeEvent: { touches: points.map((pageX) => ({ pageX, pageY: 100 })) } });
+  expect(canvas.props.onStartShouldSetResponderCapture(pinchAt(100))).toBe(false);
+  expect(canvas.props.onStartShouldSetResponderCapture(pinchAt(100, 200))).toBe(true);
+  await fireEvent(canvas, 'responderGrant', pinchAt(100, 200));
+  await fireEvent(canvas, 'responderMove', pinchAt(125, 175));
+  expect(StyleSheet.flatten(board.props.style).transform).not.toEqual(fitTransform);
+  await fireEvent(canvas, 'responderMove', pinchAt(100, 200));
+  expect(StyleSheet.flatten(board.props.style).transform).toEqual(fitTransform);
+  await fireEvent(canvas, 'responderRelease', pinchAt());
+  await fireEvent.press(screen.getByRole('button', { name: '축소' }));
+  expect(StyleSheet.flatten(board.props.style).transform).not.toEqual(fitTransform);
+  expect(Number(StyleSheet.flatten(board.props.style).width)).toBe(startWidth);
   const point = (pageX: number) => ({ nativeEvent: { pageX, pageY: 100 } });
   await fireEvent(wall, 'responderGrant', point(100));
+  expect(wall).toHaveProp('accessibilityState', { selected: true });
   let frame: ((time: number) => void) | undefined;
   const animation = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementationOnce((callback) => {
     frame = callback;
@@ -254,13 +276,22 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
     animation.mockRestore();
   }
   expect(Number(StyleSheet.flatten(board.props.style).width)).toBeGreaterThan(startWidth);
-  await fireEvent(wall, 'responderRelease', point(120));
+  await fireEvent(wall, 'responderRelease', point(100));
+  expect(Number(StyleSheet.flatten(board.props.style).width)).toBeCloseTo(startWidth);
+  expect(wall).toHaveProp('accessibilityState', { selected: true });
+  expect(topWall).toHaveProp('accessibilityState', { selected: false });
+  await fireEvent.press(screen.getByRole('button', { name: '화면 맞춤' }));
+  expect(StyleSheet.flatten(board.props.style).transform).toEqual(fitTransform);
+  await fireEvent(screen.getByLabelText('오른쪽 위 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
   await fireEvent(screen.getByLabelText('오른쪽 위 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
   await fireEvent(screen.getByLabelText('오른쪽 아래 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  const widthBeforeShrink = Number(StyleSheet.flatten(board.props.style).width);
+  await fireEvent(wall, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+  expect(Number(StyleSheet.flatten(board.props.style).width)).toBeCloseTo(widthBeforeShrink - 20);
   await fireEvent.press(screen.getByRole('button', { name: '완료' }));
-  expect(saveFolderLayout).toHaveBeenLastCalledWith('home', [expect.objectContaining({ id: 'bedroom', y: 0, height: 110 })], {
-    width: expect.any(Number), height: expect.any(Number), cutWidth: 20, cutHeight: 20,
-    cuts: { topRight: { width: 20, height: 20 } },
+  expect(saveFolderLayout).toHaveBeenLastCalledWith('home', [expect.objectContaining({ id: 'bedroom', y: 0, height: 96 })], {
+    width: expect.any(Number), height: expect.any(Number), cutWidth: 0, cutHeight: 0,
+    cuts: { topRight: { width: 20, height: 40 } },
   });
   await fireEvent.press(await screen.findByRole('link', { name: '안방' }));
   expect(screen).toHavePathname('/folder/bedroom');

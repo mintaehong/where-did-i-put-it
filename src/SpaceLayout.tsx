@@ -1,18 +1,22 @@
 import { Link } from 'expo-router';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
+import { Modal, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { saveFolderLayout, type FolderLayoutPosition, type FolderOutline, type OutlineCorner, type listChildFolders } from './db/folders';
 import FolderThumbnail from './FolderThumbnail';
 import { colors, screenStyles } from './theme';
 
+const LayoutThumbnail = memo(FolderThumbnail);
 type Space = Awaited<ReturnType<typeof listChildFolders>>[number];
 const tileHeight = 80;
 const minTileWidth = 76;
 const minTileHeight = 76;
 const inset = 12;
 const rowHeight = 104;
+const maxBoardWidth = 1200;
+const zoomLevels = [1, 0.8, 0.6, 0.45];
+const minZoom = zoomLevels[zoomLevels.length - 1];
 const moveActions = [
   { name: 'left', label: '왼쪽으로 옮기기', x: -16, y: 0 },
   { name: 'right', label: '오른쪽으로 옮기기', x: 16, y: 0 },
@@ -27,8 +31,24 @@ const resizeActions = [
 ];
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
 const fitSize = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+function hasTwoTouches(event: GestureResponderEvent) {
+  return event.nativeEvent.touches?.length === 2;
+}
+
+function pinchDistance(event: GestureResponderEvent) {
+  if (!hasTwoTouches(event)) return 0;
+  const [first, second] = event.nativeEvent.touches;
+  return Math.hypot(first.pageX - second.pageX, first.pageY - second.pageY);
+}
 type OutlinePart = 'left' | 'right' | 'top' | 'bottom' | OutlineCorner;
-type OutlineDrag = { part: OutlinePart; outline: FolderOutline; draft: FolderLayoutPosition[]; scale: number; previousOutline?: FolderOutline };
+type LayoutSelection = { folderId: string; part?: never } | { part: OutlinePart; folderId?: never };
+type TileBounds = { x: number; y: number; width: number; height: number };
+type OutlineDrag = {
+  part: OutlinePart; outline: FolderOutline; draft: FolderLayoutPosition[]; scale: number;
+  previousOutline?: FolderOutline; appliedOutline?: FolderOutline;
+  tiles: (TileBounds & { position: FolderLayoutPosition })[];
+};
 const corners = [
   { id: 'topLeft', left: true, top: true, label: '왼쪽 위 모서리' },
   { id: 'topRight', left: false, top: true, label: '오른쪽 위 모서리' },
@@ -55,6 +75,15 @@ function cornerCuts(outline: FolderOutline) {
   });
 }
 
+function setCornerCut(outline: FolderOutline, corner: OutlineCorner, width: number, height: number) {
+  if (corner === 'bottomRight') {
+    outline.cutWidth = width;
+    outline.cutHeight = height;
+  } else {
+    outline.cuts = { ...outline.cuts, [corner]: { width, height } };
+  }
+}
+
 function readOutline(value?: string | null): FolderOutline | undefined {
   if (!value) return;
   try {
@@ -76,9 +105,10 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   const [outlineDraft, setOutlineDraft] = useState<FolderOutline>();
   const [blocked, setBlocked] = useState(false);
   const [draggingOutline, setDraggingOutline] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const outlineDrag = useRef<OutlineDrag | null>(null);
-  const [selectedId, setSelectedId] = useState<string>();
-  const [sizeInput, setSizeInput] = useState<{ width?: string; height?: string }>({});
+  const [selection, setSelection] = useState<LayoutSelection>();
   const [editorSize, setEditorSize] = useState<{ width: number; height: number }>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -101,8 +131,9 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   const boardInnerHeight = boardHeight - inset * 2;
   const previewScale = Math.min(1, viewportWidth / boardWidth);
   const wallMargin = 40;
-  const scale = editorSize ? Math.max(0.01, Math.min(1,
+  const fitScale = editorSize ? Math.max(0.01, Math.min(1,
     (editorSize.width - wallMargin) / boardWidth, (editorSize.height - wallMargin) / boardHeight)) : previewScale;
+  const scale = fitScale * zoom;
   const activeDrag = draggingOutline ? outlineDrag.current : null;
   const editorScale = activeDrag?.scale ?? scale;
 
@@ -117,14 +148,12 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
     return { width, height, horizontalTravel, verticalTravel, x: position.x * horizontalTravel, y: clamp(position.y, verticalTravel) };
   }
 
-  const selected = draft?.find(({ id }) => id === selectedId);
-  const selectedSize = selected && tileGeometry(selected);
 
-  function fitsOutline(tile: { x: number; y: number; width: number; height: number }, boundary: FolderOutline) {
+  function fitsOutline(tile: TileBounds, boundary: FolderOutline, cuts = cornerCuts(boundary)) {
     const right = tile.x + tile.width + 2 * inset;
     const bottom = tile.y + tile.height + 2 * inset;
     return tile.x >= -0.01 && tile.y >= -0.01 && right <= boundary.width + 0.01 && bottom <= boundary.height + 0.01
-      && cornerCuts(boundary).every((cut) => !cut.width || !cut.height || right <= cut.x || bottom <= cut.y
+      && cuts.every((cut) => !cut.width || !cut.height || right <= cut.x || bottom <= cut.y
         || tile.x >= cut.x + cut.width || tile.y >= cut.y + cut.height);
   }
 
@@ -133,7 +162,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
     const gesture = outlineDrag.current;
     const base = gesture?.outline ?? outline;
     const { width: baseWidth, height: baseHeight } = base;
-    const tiles = (gesture?.draft ?? withTypedSize(draft)).map((position) => ({ position, ...tileGeometry(position, base) }));
+    const tiles = gesture?.tiles ?? draft.map((position) => ({ position, ...tileGeometry(position, base) }));
     const minWidth = Math.max(160, ...tiles.map((tile) => tile.x + tile.width + 2 * inset));
     const minHeight = Math.max(160, ...tiles.map((tile) => tile.y + tile.height + 2 * inset));
     const next = { ...base };
@@ -141,7 +170,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
     let shiftY = 0;
     if (part === 'left') {
       const limit = Math.min(baseWidth - 160, ...tiles.map(({ x }) => x));
-      shiftX = fitSize(dx, Math.min(0, baseWidth - 1200), limit);
+      shiftX = fitSize(dx, Math.min(0, baseWidth - maxBoardWidth), limit);
       next.width -= shiftX;
     }
     if (part === 'top') {
@@ -149,43 +178,56 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
       shiftY = fitSize(dy, Math.min(0, baseHeight - 1800), limit);
       next.height -= shiftY;
     }
-    if (part === 'right') next.width = fitSize(baseWidth + dx, minWidth, Math.max(1200, baseWidth));
+    if (part === 'right') next.width = fitSize(baseWidth + dx, minWidth, Math.max(maxBoardWidth, baseWidth));
     if (part === 'bottom') next.height = fitSize(baseHeight + dy, minHeight, Math.max(1800, baseHeight));
     const corner = corners.find(({ id }) => id === part);
     if (corner) {
       const previous = cutSize(base, corner.id);
       const width = clamp(previous.width + dx * (corner.left ? 1 : -1), Math.max(previous.width, next.width / 2 - 20));
       const height = clamp(previous.height + dy * (corner.top ? 1 : -1), Math.max(previous.height, next.height / 2 - 20));
-      if (corner.id === 'bottomRight') {
-        next.cutWidth = width;
-        next.cutHeight = height;
-      } else next.cuts = { ...next.cuts, [corner.id]: { width, height } };
+      setCornerCut(next, corner.id, width, height);
+    } else {
+      for (const cut of cornerCuts(base)) {
+        if (!cut.width || !cut.height) continue;
+        const horizontalTrim = part === (cut.left ? 'left' : 'right') ? Math.max(0, baseWidth - next.width) : 0;
+        const verticalTrim = part === (cut.top ? 'top' : 'bottom') ? Math.max(0, baseHeight - next.height) : 0;
+        if (!horizontalTrim && !verticalTrim) continue;
+        const width = Math.max(0, cut.width - horizontalTrim);
+        const height = Math.max(0, cut.height - verticalTrim);
+        setCornerCut(next, cut.id, height ? width : 0, width ? height : 0);
+      }
     }
     const cutouts = cornerCuts(next);
+    const applied = gesture?.appliedOutline ?? outline;
+    if (next.width === applied.width && next.height === applied.height && cutouts.every((cut) => {
+      const previous = cutSize(applied, cut.id);
+      return cut.width === previous.width && cut.height === previous.height;
+    })) {
+      setBlocked(false);
+      return;
+    }
     const canApply = cutouts.every((cut) => cut.width < next.width && cut.height < next.height)
-      && tiles.every((tile) => fitsOutline({ ...tile, x: tile.x - shiftX, y: tile.y - shiftY }, next));
+      && tiles.every((tile) => fitsOutline({ ...tile, x: tile.x - shiftX, y: tile.y - shiftY }, next, cutouts));
     setBlocked(!canApply);
     if (!canApply) return;
+    if (gesture) gesture.appliedOutline = next;
     setDraft(tiles.map(({ position, x, y, width, height }) => {
       const travel = next.width - 2 * inset - width;
       return { ...position, x: travel > 0 ? clamp((x - shiftX) / travel, 1) : 0, y: Math.max(0, y - shiftY), width, height };
     }));
     setOutlineDraft(next);
-    if (!gesture) setSizeInput({});
   }
 
   function startOutlineDrag(part: OutlinePart) {
     if (!draft) return;
-    const layout = withTypedSize(draft);
-    outlineDrag.current = { part, outline, draft: layout, scale, previousOutline: outlineDraft };
-    setDraft(layout);
-    setSizeInput({});
-    Keyboard.dismiss();
+    setSelection({ part });
+    const tiles = draft.map((position) => ({ position, ...tileGeometry(position) }));
+    outlineDrag.current = { part, outline, draft, scale, previousOutline: outlineDraft, tiles };
     setDraggingOutline(true);
   }
 
   function finishOutlineDrag(part: OutlinePart, dx: number, dy: number) {
-    if (dx || dy) changeOutline(part, dx, dy);
+    if (dx || dy || outlineDrag.current?.appliedOutline) changeOutline(part, dx, dy);
     outlineDrag.current = null;
     setDraggingOutline(false);
   }
@@ -207,28 +249,6 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
     const travel = boardInnerWidth - width;
     const updated = { ...position, x: travel > 0 ? clamp(tile.x / travel, 1) : 0, width, height };
     return fitsOutline(tileGeometry(updated), outline) ? updated : position;
-  }
-
-  function withTypedSize(layout: FolderLayoutPosition[]) {
-    if (!sizeInput.width && !sizeInput.height) return layout;
-    return layout.map((position) => {
-      if (position.id !== selectedId) return position;
-      const tile = tileGeometry(position);
-      return resizeTile(position, sizeInput.width ? Number(sizeInput.width) : tile.width,
-        sizeInput.height ? Number(sizeInput.height) : tile.height);
-    });
-  }
-
-  function applyTypedSize() {
-    setDraft((current) => current && withTypedSize(current));
-    setSizeInput({});
-  }
-
-  function selectTile(id: string) {
-    Keyboard.dismiss();
-    if (id === selectedId) return;
-    applyTypedSize();
-    setSelectedId(id);
   }
 
   function updateTile(id: string, dx: number, dy: number, resize = false) {
@@ -253,11 +273,9 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
     setSaving(true);
     setError(false);
     try {
-      const updated = withTypedSize(draft);
-      if (outlineDraft) await saveFolderLayout(parentId, updated, outlineDraft);
-      else await saveFolderLayout(parentId, updated);
-      Keyboard.dismiss();
-      onSaved(updated, outlineDraft);
+      if (outlineDraft) await saveFolderLayout(parentId, draft, outlineDraft);
+      else await saveFolderLayout(parentId, draft);
+      onSaved(draft, outlineDraft);
       setDraft(undefined);
       setOutlineDraft(undefined);
     } catch {
@@ -270,7 +288,6 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
 
   function cancel() {
     if (pending.current) return;
-    Keyboard.dismiss();
     outlineDrag.current = null;
     setDraggingOutline(false);
     setDraft(undefined);
@@ -281,7 +298,8 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   function renderBoard(layout: FolderLayoutPosition[], editing: boolean) {
     const boardScale = editing ? editorScale : previewScale;
     const cuts = cornerCuts(outline);
-    const activePart = editing ? activeDrag?.part : undefined;
+    const positionsById = new Map(layout.map((position) => [position.id, position]));
+    const activePart = editing ? selection?.part : undefined;
     return (
       <View testID={editing ? 'layout-edit-board' : undefined} accessibilityElementsHidden={!editing && Boolean(draft)}
         importantForAccessibility={!editing && draft ? 'no-hide-descendants' : 'auto'}
@@ -300,11 +318,11 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
         }]}>
           <LayoutGrid columns={Math.ceil(boardWidth / 20)} rows={Math.ceil(boardHeight / 20)} />
           {folders.map((folder) => {
-            const position = layout.find(({ id }) => id === folder.id);
+            const position = positionsById.get(folder.id);
             if (!position) return null;
-            return <SpaceTile key={folder.id} folder={folder} {...tileGeometry(position)} selected={editing && folder.id === selectedId}
+            return <SpaceTile key={folder.id} folder={folder} {...tileGeometry(position)} selected={editing && folder.id === selection?.folderId}
               editing={editing} saving={saving || draggingOutline} scale={boardScale}
-              onSelect={() => selectTile(folder.id)}
+              onSelect={() => setSelection({ folderId: folder.id })}
               onMove={(dx, dy) => updateTile(folder.id, dx, dy)}
               onResize={(dx, dy) => updateTile(folder.id, dx, dy, true)} />;
           })}
@@ -326,21 +344,28 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
                 transform: [{ scaleX: cut.left ? 1 : -1 }, { scaleY: cut.top ? 1 : -1 }],
               }]} />
             ))}
-            {walls.map(({ id, axis, side, label }) => (
-              <OutlineGrip key={id} part={id} label={label} scale={editorScale} saving={saving} boardWidth={boardWidth} boardHeight={boardHeight}
+            {walls.map(({ id, axis, side, label }) => {
+              const vertical = axis === 'x';
+              const wallCuts = cuts.filter((cut) => cut.width && cut.height && (vertical ? cut.left : cut.top) === (side < 0));
+              const start = wallCuts.find((cut) => vertical ? cut.top : cut.left);
+              const end = wallCuts.find((cut) => vertical ? !cut.top : !cut.left);
+              const midpoint = vertical
+                ? (boardHeight + (start?.height ?? 0) - (end?.height ?? 0)) / 2
+                : (boardWidth + (start?.width ?? 0) - (end?.width ?? 0)) / 2;
+              return <OutlineGrip key={id} part={id} label={label} scale={editorScale} zoom={zoom} saving={saving} boardWidth={boardWidth} boardHeight={boardHeight}
                 active={activePart === id}
-                x={axis === 'x' ? (side < 0 ? 0 : boardWidth) : boardWidth / 2}
-                y={axis === 'y' ? (side < 0 ? 0 : boardHeight) : boardHeight / 2}
+                x={vertical ? (side < 0 ? 0 : boardWidth) : midpoint}
+                y={vertical ? midpoint : (side < 0 ? 0 : boardHeight)}
                 stepX={axis === 'x' ? 20 * side : 0} stepY={axis === 'y' ? 20 * side : 0}
-                onAdjust={changeOutline} onStart={startOutlineDrag} onMove={changeOutline}
-                onDrop={finishOutlineDrag} onCancel={cancelOutlineDrag} />
-            ))}
+                onAdjust={adjustOutline} onStart={startOutlineDrag} onMove={changeOutline}
+                onDrop={finishOutlineDrag} onCancel={cancelOutlineDrag} />;
+            })}
             {cuts.map((cut) => (
-              <OutlineGrip key={cut.id} part={cut.id} label={cut.label} corner scale={editorScale} saving={saving} boardWidth={boardWidth} boardHeight={boardHeight}
+              <OutlineGrip key={cut.id} part={cut.id} label={cut.label} corner scale={editorScale} zoom={zoom} saving={saving} boardWidth={boardWidth} boardHeight={boardHeight}
                 active={activePart === cut.id}
                 x={cut.left ? cut.width : boardWidth - cut.width}
                 y={cut.top ? cut.height : boardHeight - cut.height}
-                stepX={cut.left ? 20 : -20} stepY={cut.top ? 20 : -20} onAdjust={changeOutline}
+                stepX={cut.left ? 20 : -20} stepY={cut.top ? 20 : -20} onAdjust={adjustOutline}
                 onStart={startOutlineDrag} onMove={changeOutline} onDrop={finishOutlineDrag} onCancel={cancelOutlineDrag} />
             ))}
           </>
@@ -349,14 +374,21 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
     );
   }
 
+  function adjustOutline(part: OutlinePart, dx: number, dy: number) {
+    if (outlineDrag.current) return;
+    setSelection({ part });
+    changeOutline(part, dx, dy);
+  }
+
   return (
     <View style={styles.section}>
       <View style={styles.toolbar}>
         <Text accessibilityRole="header" style={screenStyles.sectionHeading}>배치도</Text>
         <Pressable accessibilityRole="button" onPress={() => {
-          setSizeInput({});
-          setSelectedId(positions[0]?.id);
+          setSelection(positions[0] ? { folderId: positions[0].id } : undefined);
           setBlocked(false);
+          setZoom(1);
+          pinch.current = null;
           setDraft(positions);
         }} style={styles.edit}>
           <Text style={styles.label}>배치 편집</Text>
@@ -369,21 +401,24 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
         <Modal animationType="fade" presentationStyle="fullScreen" onRequestClose={cancel}>
           <SafeAreaView style={styles.editor} accessibilityViewIsModal>
             <Text accessibilityRole="header" style={[screenStyles.sectionHeading, styles.editorTitle]}>배치 편집</Text>
-            {selectedSize && (
-              <View style={styles.sizeControls}>
-                <Text numberOfLines={1} style={styles.selectedName}>{folders.find(({ id }) => id === selectedId)?.name}</Text>
-                {([{ key: 'width', label: '너비' }, { key: 'height', label: '높이' }] as const).map(({ key, label }) => (
-                  <View key={key} style={styles.sizeField}>
-                    <Text style={styles.label}>{label}</Text>
-                    <TextInput accessibilityLabel={label} keyboardType="number-pad" returnKeyType="done"
-                      editable={!saving && !draggingOutline} maxLength={4} value={sizeInput[key] ?? String(Math.round(selectedSize[key]))}
-                      onChangeText={(value) => setSizeInput((current) => ({ ...current, [key]: value.replace(/[^0-9]/g, '') }))}
-                      onEndEditing={applyTypedSize} onSubmitEditing={Keyboard.dismiss} style={styles.sizeInput} />
-                  </View>
-                ))}
-              </View>
-            )}
-            <View style={styles.editorCanvas} onLayout={({ nativeEvent }) => setEditorSize(nativeEvent.layout)}>
+            <View testID="layout-editor-canvas" style={styles.editorCanvas}
+              onLayout={({ nativeEvent }) => setEditorSize(nativeEvent.layout)}
+              onStartShouldSetResponderCapture={(event) => !saving && hasTwoTouches(event)}
+              onMoveShouldSetResponderCapture={(event) => !saving && hasTwoTouches(event)}
+              onResponderGrant={(event) => {
+                const distance = pinchDistance(event);
+                pinch.current = distance > 0 ? { distance, zoom } : null;
+              }}
+              onResponderMove={(event) => {
+                const distance = pinchDistance(event);
+                if (!(distance > 0)) return;
+                const start = pinch.current ?? { distance, zoom };
+                pinch.current = start;
+                setZoom(fitSize(start.zoom * distance / start.distance, minZoom, 1));
+              }}
+              onResponderEnd={() => { pinch.current = null; }}
+              onResponderRelease={() => { pinch.current = null; }}
+              onResponderTerminate={() => { pinch.current = null; }}>
               <View style={{ width: (activeDrag?.outline.width ?? boardWidth) * editorScale, height: (activeDrag?.outline.height ?? boardHeight) * editorScale }}>
                 {renderBoard(draft, true)}
               </View>
@@ -391,6 +426,16 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
             </View>
             {error && <Text accessibilityRole="alert" style={screenStyles.body}>배치를 저장하지 못했어요. 다시 시도해 주세요.</Text>}
             <View style={styles.editorFooter}>
+              <View style={styles.zoomControls}>
+                <Pressable accessibilityRole="button" disabled={saving || draggingOutline || zoom === minZoom}
+                  onPress={() => setZoom((current) => zoomLevels.find((level) => level < current - 0.001) ?? minZoom)} style={styles.edit}>
+                  <Text style={styles.label}>축소</Text>
+                </Pressable>
+                {zoom < 1 && <Pressable accessibilityRole="button" disabled={saving || draggingOutline}
+                  onPress={() => setZoom(1)} style={styles.edit}>
+                  <Text style={styles.label}>화면 맞춤</Text>
+                </Pressable>}
+              </View>
               <Pressable accessibilityRole="button" disabled={saving || draggingOutline} onPress={finish} style={[styles.edit, styles.done]}>
                 <Text style={styles.label}>{saving ? '저장 중' : '완료'}</Text>
               </Pressable>
@@ -430,13 +475,13 @@ function useTileDrag(enabled: boolean, scale: number, onSelect: () => void, onDr
       setOffset(undefined);
     },
     onPanResponderTerminate: () => setOffset(undefined),
-    onPanResponderTerminationRequest: () => false,
+    onPanResponderTerminationRequest: hasTwoTouches,
   }), []);
   return { offset, handlers: drag.panHandlers };
 }
 
-function OutlineGrip({ part, label, corner = false, x, y, boardWidth, boardHeight, stepX, stepY, scale, saving, active, onAdjust, onStart, onMove, onDrop, onCancel }: {
-  part: OutlinePart; x: number; y: number; scale: number; saving: boolean;
+function OutlineGrip({ part, label, corner = false, x, y, boardWidth, boardHeight, stepX, stepY, scale, zoom, saving, active, onAdjust, onStart, onMove, onDrop, onCancel }: {
+  part: OutlinePart; x: number; y: number; scale: number; zoom: number; saving: boolean;
   boardWidth: number; boardHeight: number; active: boolean;
   label: string; corner?: boolean; stepX: number; stepY: number;
   onAdjust: (part: OutlinePart, dx: number, dy: number) => void;
@@ -445,8 +490,10 @@ function OutlineGrip({ part, label, corner = false, x, y, boardWidth, boardHeigh
   onDrop: (part: OutlinePart, dx: number, dy: number) => void;
   onCancel: () => void;
 }) {
-  const hitLeft = clamp(x - 22, boardWidth - 44);
-  const hitTop = clamp(y - 22, boardHeight - 44);
+  const hitSize = 44 / Math.max(zoom, 0.65);
+  const knobSize = 16 / zoom;
+  const hitLeft = clamp(x - hitSize / 2, boardWidth - hitSize);
+  const hitTop = clamp(y - hitSize / 2, boardHeight - hitSize);
   const drag = useRef<{ x: number; y: number; scale: number; dx: number; dy: number; frame?: number } | undefined>(undefined);
   const move = useRef(onMove);
   move.current = onMove;
@@ -474,7 +521,7 @@ function OutlineGrip({ part, label, corner = false, x, y, boardWidth, boardHeigh
     }
   }
   return (
-    <View accessible accessibilityLabel={label}
+    <View accessible accessibilityLabel={label} accessibilityState={{ selected: active }}
       onStartShouldSetResponder={() => !saving}
       onResponderGrant={({ nativeEvent }) => {
         drag.current = { x: nativeEvent.pageX, y: nativeEvent.pageY, scale, dx: 0, dy: 0 };
@@ -487,7 +534,7 @@ function OutlineGrip({ part, label, corner = false, x, y, boardWidth, boardHeigh
         drag.current = undefined;
         onCancel();
       }}
-      onResponderTerminationRequest={() => false}
+      onResponderTerminationRequest={hasTwoTouches}
       accessibilityActions={[{ name: 'increment', label: corner ? '모서리 들이기' : '벽 늘리기' },
         { name: 'decrement', label: corner ? '모서리 펴기' : '벽 줄이기' }]}
       onAccessibilityAction={({ nativeEvent }) => {
@@ -496,9 +543,12 @@ function OutlineGrip({ part, label, corner = false, x, y, boardWidth, boardHeigh
         onAdjust(part, stepX * direction, stepY * direction);
       }}
       style={[styles.outlineGrip, {
-        left: hitLeft, top: hitTop,
+        left: hitLeft, top: hitTop, width: hitSize, height: hitSize,
       }]}>
-      <View pointerEvents="none" style={[styles.outlineKnob, active && styles.activeOutlineKnob, { left: x - hitLeft - 8, top: y - hitTop - 8 }]} />
+      <View pointerEvents="none" style={[styles.outlineKnob, active && styles.activeOutlineKnob, {
+        width: knobSize, height: knobSize, borderRadius: knobSize / 2,
+        left: x - hitLeft - knobSize / 2, top: y - hitTop - knobSize / 2,
+      }]} />
     </View>
   );
 }
@@ -516,9 +566,9 @@ function SpaceTile({ folder, width, height, x, y, horizontalTravel, verticalTrav
     <>
       {editing ? (
         <View style={styles.smallThumbnail}>
-          <View style={styles.scaledThumbnail}><FolderThumbnail name={folder.name} coverPath={folder.coverPath} /></View>
+          <View style={styles.scaledThumbnail}><LayoutThumbnail name={folder.name} coverPath={folder.coverPath} /></View>
         </View>
-      ) : <FolderThumbnail name={folder.name} coverPath={folder.coverPath} />}
+      ) : <LayoutThumbnail name={folder.name} coverPath={folder.coverPath} />}
       <Text numberOfLines={editing ? 1 : 2} style={styles.name}>{folder.name}</Text>
       {editing && <Text numberOfLines={1} style={styles.dimensions}>{Math.round(liveWidth)} × {Math.round(liveHeight)}</Text>}
     </>
@@ -529,25 +579,25 @@ function SpaceTile({ folder, width, height, x, y, horizontalTravel, verticalTrav
       height: liveHeight,
       left: inset + clamp(x + (drag.offset?.x ?? 0), horizontalTravel),
       top: inset + clamp(y + (drag.offset?.y ?? 0), verticalTravel),
-    }, (drag.offset || resize.offset) && styles.dragging]}>
+    }, (selected || drag.offset || resize.offset) && styles.raisedTile]}>
       {editing ? (
         <>
         <View {...drag.handlers} accessible accessibilityLabel={folder.name}
           accessibilityState={{ selected }}
           accessibilityValue={{ text: `너비 ${Math.round(liveWidth)}, 높이 ${Math.round(liveHeight)}` }}
-          accessibilityActions={[{ name: 'activate', label: '크기 입력하기' }, ...moveActions, ...resizeActions]}
+          accessibilityActions={[{ name: 'activate', label: '공간 선택' }, ...moveActions, ...resizeActions]}
           onAccessibilityAction={({ nativeEvent }) => {
             if (saving) return;
-            if (nativeEvent.actionName === 'activate') onSelect();
             const direction = moveActions.find(({ name }) => name === nativeEvent.actionName);
-            if (direction) onMove(direction.x, direction.y);
             const size = resizeActions.find(({ name }) => name === nativeEvent.actionName);
+            if (nativeEvent.actionName === 'activate' || direction || size) onSelect();
+            if (direction) onMove(direction.x, direction.y);
             if (size) onResize(size.x, size.y);
           }} style={[styles.tile, styles.editableTile, selected && styles.selectedTile]}>
           {face}
         </View>
         <View {...resize.handlers} style={styles.resizeTarget}>
-          <View pointerEvents="none" style={styles.resizeGrip} />
+          <View pointerEvents="none" style={[styles.resizeGrip, selected && styles.selectedResizeGrip]} />
         </View>
         </>
       ) : (
@@ -568,29 +618,27 @@ const styles = StyleSheet.create({
   editor: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 16, gap: 12 },
   editorTitle: { textAlign: 'center', paddingVertical: 12 },
   editorFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingBottom: 8 },
+  zoomControls: { flex: 1, flexDirection: 'row', gap: 4 },
   editorCanvas: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  sizeControls: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 12 },
-  selectedName: { flex: 1, color: colors.text, fontWeight: '700' },
-  sizeField: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sizeInput: { minWidth: 48, minHeight: 44, textAlign: 'center', color: colors.text, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
   edit: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 10 },
   done: { backgroundColor: colors.primary },
   label: { color: colors.text, fontWeight: '700', fontSize: 14 },
   board: { backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.border, borderRadius: 16, overflow: 'hidden' },
-  outlineGrip: { position: 'absolute', width: 44, height: 44, zIndex: 2 },
-  outlineKnob: { position: 'absolute', width: 16, height: 16, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.muted },
+  outlineGrip: { position: 'absolute', zIndex: 2 },
+  outlineKnob: { position: 'absolute', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.muted },
   activeOutlineKnob: { backgroundColor: colors.accent, borderColor: colors.accent },
   cornerHighlight: { position: 'absolute', width: 26, height: 26, borderTopLeftRadius: 16, borderTopWidth: 2, borderLeftWidth: 2, borderColor: colors.accent },
-  cut: { position: 'absolute', backgroundColor: colors.background, borderColor: colors.border, zIndex: 1 },
+  cut: { position: 'absolute', backgroundColor: colors.background, borderColor: colors.border, zIndex: 2 },
   verticalLine: { position: 'absolute', width: StyleSheet.hairlineWidth, top: 0, bottom: 0, backgroundColor: colors.border },
   horizontalLine: { position: 'absolute', height: StyleSheet.hairlineWidth, left: 0, right: 0, backgroundColor: colors.border },
   tilePosition: { position: 'absolute' },
-  dragging: { zIndex: 1 },
+  raisedTile: { zIndex: 1 },
   tile: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 5, gap: 2, borderRadius: 11, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.primarySoft },
-  resizeTarget: { position: 'absolute', right: 0, bottom: 0, width: 44, height: 44, alignItems: 'flex-end', justifyContent: 'flex-end', padding: 4 },
-  resizeGrip: { width: 13, height: 13, borderBottomWidth: 2, borderRightWidth: 2, borderColor: colors.text, borderBottomRightRadius: 3 },
+  resizeTarget: { position: 'absolute', right: 0, bottom: 0, width: 28, height: 28, alignItems: 'flex-end', justifyContent: 'flex-end', padding: 4 },
+  resizeGrip: { width: 13, height: 13, borderBottomWidth: 2, borderRightWidth: 2, borderColor: colors.muted, borderBottomRightRadius: 3 },
+  selectedResizeGrip: { borderColor: colors.accent },
   editableTile: { borderStyle: 'dashed', borderColor: colors.muted },
-  selectedTile: { backgroundColor: colors.primary },
+  selectedTile: { backgroundColor: colors.primary, borderColor: colors.accent, borderStyle: 'solid', borderWidth: 2 },
   name: { color: colors.text, fontSize: 13, fontWeight: '700', textAlign: 'center' },
   smallThumbnail: { height: 32, justifyContent: 'center' },
   scaledThumbnail: { transform: [{ scale: 0.67 }] },
