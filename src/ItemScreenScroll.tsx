@@ -8,7 +8,7 @@ export default function ItemScreenScroll({ children }: PropsWithChildren) {
   if (Platform.OS === 'ios') {
     return (
       <KeyboardProvider preload={false}>
-        <KeyboardAwareScrollView bottomOffset={32} contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView bottomOffset={32} contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="never">
           {children}
         </KeyboardAwareScrollView>
       </KeyboardProvider>
@@ -16,7 +16,7 @@ export default function ItemScreenScroll({ children }: PropsWithChildren) {
   }
 
   return (
-    <ScrollView contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="never">
       {children}
     </ScrollView>
   );

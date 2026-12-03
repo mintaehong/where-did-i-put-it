@@ -18,7 +18,7 @@ export default function HomeScreen() {
   return (
     <TabSlide>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="never">
           <View style={styles.wordmark}>
             <Image source={require('../assets/app-logo-header.png')} resizeMode="contain" style={styles.logo} />
             <Text accessibilityRole="header" style={styles.heading}>어디 뒀지?</Text>

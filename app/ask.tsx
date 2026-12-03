@@ -125,7 +125,7 @@ function Conversation() {
           <ScrollView
             ref={conversation}
             contentContainerStyle={styles.history}
-            keyboardShouldPersistTaps="handled"
+            keyboardShouldPersistTaps="never"
             onLayout={keepLastMessageVisible}
           >
             <MomReply>

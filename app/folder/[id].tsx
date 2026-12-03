@@ -45,7 +45,7 @@ function FolderView({ id }: { id: string }) {
 
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="handled"
+      <ScrollView contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="never"
         scrollEnabled={!search.query} onScroll={search.onScroll} scrollEventThrottle={16}>
         {!result || result.id !== id ? (
           <ActivityIndicator accessibilityLabel="보관 장소 불러오는 중" />

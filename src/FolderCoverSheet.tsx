@@ -3,6 +3,7 @@ import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pre
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CoverPhotoOverlay, CoverPhotoRow, useCoverPhotoMenu } from './CoverPhotoMenu';
+import dismissKeyboardIfOpen from './dismissKeyboardIfOpen';
 import { NameInput } from './EditableName';
 import FormSaveButton from './FormSaveButton';
 import { pickItemPhoto } from './pickItemPhoto';
@@ -92,7 +93,7 @@ export default function FolderCoverSheet(props: SheetProps) {
 
   function close() {
     if (pending.current || pickingPhoto.current) return;
-    Keyboard.dismiss();
+    if (dismissKeyboardIfOpen()) return;
     onClose();
   }
 
@@ -136,7 +137,7 @@ export default function FolderCoverSheet(props: SheetProps) {
                 <Text style={styles.closeIcon}>×</Text>
               </Pressable>
             </View>
-            <ScrollView style={styles.body} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.body} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="never">
               {!editing && path === undefined ? (
                 <ActivityIndicator accessibilityLabel="상위 위치 불러오는 중" />
               ) : !editing && !path?.length ? (

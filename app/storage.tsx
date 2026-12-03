@@ -58,7 +58,7 @@ export default function StorageScreen() {
       <View style={styles.screen}>
         <ScrollView
           contentContainerStyle={screenStyles.content}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="never"
           scrollEnabled={!query}
           accessibilityElementsHidden={showLocations}
           importantForAccessibility={showLocations ? 'no-hide-descendants' : 'auto'}

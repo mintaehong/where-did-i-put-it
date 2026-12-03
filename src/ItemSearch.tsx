@@ -104,7 +104,7 @@ export function ItemSearchResults({ locationId, query }: { locationId: string; q
 
   return (
     <View style={styles.resultsPanel}>
-      <ScrollView style={styles.resultScroll} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.resultScroll} keyboardShouldPersistTaps="never">
         {!result ? (
           <ActivityIndicator accessibilityLabel="물건 찾는 중" style={styles.loading} />
         ) : result.items === null ? (

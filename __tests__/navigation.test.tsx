@@ -1,7 +1,7 @@
 import { launchCameraAsync, launchImageLibraryAsync, PermissionStatus, requestCameraPermissionsAsync } from 'expo-image-picker';
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
-import { Platform } from 'react-native';
+import { Keyboard, Platform } from 'react-native';
 
 import RootLayout from '../app/_layout';
 import AskScreen from '../app/ask';
@@ -581,6 +581,23 @@ test('홈에서 대화 화면을 열고 여러 질문을 보낸 뒤 물건 상�
   await fireEvent.press(screen.getByRole('button', { name: '홈으로 돌아가기' }));
   expect(await screen.findByRole('tab', { name: '홈', selected: true })).toBeOnTheScreen();
   expect(screen).toHavePathname('/');
+});
+
+test('키보드가 열린 상태에서 하단 탭을 누르면 먼저 키보드를 닫는다', async () => {
+  const visible = jest.spyOn(Keyboard, 'isVisible');
+  const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+  try {
+    await renderRouter({ _layout: RootLayout, index: HomeScreen, storage: StorageScreen, ask: AskScreen });
+    visible.mockReturnValueOnce(true);
+    await fireEvent.press(screen.getByRole('tab', { name: '보관함' }));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(screen).toHavePathname('/');
+    await fireEvent.press(screen.getByRole('tab', { name: '보관함' }));
+    expect(screen).toHavePathname('/storage');
+  } finally {
+    visible.mockRestore();
+    dismiss.mockRestore();
+  }
 });
 
 test.each([

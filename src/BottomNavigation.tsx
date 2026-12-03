@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import dismissKeyboardIfOpen from './dismissKeyboardIfOpen';
 import { colors } from './theme';
 
 const tabs = [
@@ -41,6 +42,7 @@ export default function BottomNavigation() {
               accessibilityLabel={label}
               accessibilityState={{ selected: active }}
               onPress={() => {
+                if (dismissKeyboardIfOpen()) return;
                 if (pathname === path) return;
                 if (index === selectedIndex) {
                   router.navigate(path);

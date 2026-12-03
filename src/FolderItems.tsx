@@ -245,7 +245,7 @@ function ItemCollection({ items, isList }: {
   return (
     <View testID="item-collection" onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)} style={styles.cardPages}>
       {pageCount <= 1 ? renderPage(items) : <>
-        <ScrollView horizontal pagingEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+        <ScrollView horizontal pagingEnabled keyboardShouldPersistTaps="never" showsHorizontalScrollIndicator={false}
           onScroll={(event) => setScrollOffset(event.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
           {Array.from({ length: pageCount }, (_, page) => {
             const start = page * itemsPerPage;
