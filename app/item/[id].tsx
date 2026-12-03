@@ -95,6 +95,13 @@ function ItemDetails({ id }: { id: string }) {
             previousPath={item.photoPath}
             onSaved={(photoPath) => updateItem({ photoPath })}
           />
+          {item.extraPhotoPath && (
+            <>
+              <Text accessibilityRole="header" style={screenStyles.sectionHeading}>추가 사진</Text>
+              <ItemPhoto itemId={item.id} itemName={`${item.name} 추가`} previousPath={item.extraPhotoPath}
+                extra onSaved={(extraPhotoPath) => updateItem({ extraPhotoPath })} />
+            </>
+          )}
           <ItemLocation itemId={item.id} folderId={item.folderId} path={item.path} onMoved={(folder, path) => {
             updateItem({ folderId: folder.id, path });
           }} />

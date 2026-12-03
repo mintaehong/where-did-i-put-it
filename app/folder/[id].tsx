@@ -7,13 +7,19 @@ import LocationContents from '../../src/LocationContents';
 import FolderCoverSheet from '../../src/FolderCoverSheet';
 import FolderThumbnail from '../../src/FolderThumbnail';
 import EditableName from '../../src/EditableName';
+import ItemSearch, { ItemSearchOverlay, useLocationSearch } from '../../src/ItemSearch';
 import { getFolderPath, renameFolder } from '../../src/db/folders';
 import { colors, screenStyles } from '../../src/theme';
 
 export default function FolderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <FolderView key={id} id={id} />;
+}
+
+function FolderView({ id }: { id: string }) {
   const router = useRouter();
   const navigation = useNavigation();
+  const search = useLocationSearch();
   const [result, setResult] = useState<{
     id: string;
     path: Awaited<ReturnType<typeof getFolderPath>> | null;
@@ -38,52 +44,62 @@ export default function FolderScreen() {
   const parent = result?.path?.at(-2);
 
   return (
-    <ScrollView contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="handled">
-      {!result || result.id !== id ? (
-        <ActivityIndicator accessibilityLabel="보관 장소 불러오는 중" />
-      ) : current && result.path ? (
-        <>
-          <View style={styles.path}>
-            {result.path.slice(0, -1).map((folder, index) => (
-              <View key={folder.id} style={styles.segment}>
-                <Link
-                  dismissTo
-                  href={index === 0
-                    ? { pathname: '/storage', params: { locationId: folder.id } }
-                    : { pathname: '/folder/[id]', params: { id: folder.id } }}
-                  style={styles.ancestor}
-                >
-                  {folder.name}
-                </Link>
-                <Text accessible={false} importantForAccessibility="no" style={screenStyles.body}>›</Text>
-              </View>
-            ))}
-            <Text style={screenStyles.body}>{current.name}</Text>
-          </View>
-          <LocationTitle key={`title-${id}`} id={id} name={current.name} coverPath={current.coverPath} onCoverSaved={parent ? (coverPath) => {
-            setResult((previous) => previous?.id === id && previous.path
-              ? { id, path: previous.path.map((folder) => folder.id === id ? { ...folder, coverPath } : folder) }
-              : previous);
-          } : undefined} onDeleted={parent ? () => {
-            if (!navigation.isFocused()) return;
-            router.dismissTo(result.path?.length === 2
-              ? { pathname: '/storage', params: { locationId: parent.id } }
-              : { pathname: '/folder/[id]', params: { id: parent.id } });
-          } : undefined}>
-            <EditableName id={id} name={current.name} inputLabel="새 폴더 이름" persistName={renameFolder} onSaved={(name) => {
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="handled"
+        scrollEnabled={!search.query} onScroll={search.onScroll} scrollEventThrottle={16}>
+        {!result || result.id !== id ? (
+          <ActivityIndicator accessibilityLabel="보관 장소 불러오는 중" />
+        ) : current && result.path ? (
+          <>
+            <View style={styles.path}>
+              {result.path.slice(0, -1).map((folder, index) => (
+                <View key={folder.id} style={styles.segment}>
+                  <Link
+                    dismissTo
+                    href={index === 0
+                      ? { pathname: '/storage', params: { locationId: folder.id } }
+                      : { pathname: '/folder/[id]', params: { id: folder.id } }}
+                    style={styles.ancestor}
+                  >
+                    {folder.name}
+                  </Link>
+                  <Text accessible={false} importantForAccessibility="no" style={screenStyles.body}>›</Text>
+                </View>
+              ))}
+              <Text style={screenStyles.body}>{current.name}</Text>
+            </View>
+            <LocationTitle key={`title-${id}`} id={id} name={current.name} coverPath={current.coverPath} onCoverSaved={parent ? (coverPath) => {
               setResult((previous) => previous?.id === id && previous.path
-                ? { id, path: previous.path.map((folder) => folder.id === id ? { ...folder, name } : folder) }
+                ? { id, path: previous.path.map((folder) => folder.id === id ? { ...folder, coverPath } : folder) }
                 : previous);
-            }} />
-          </LocationTitle>
-          <LocationContents key={id} id={id} name={current.name} />
-        </>
-      ) : (
-        <Text style={screenStyles.body}>
-          {result.path === null ? '보관 장소를 불러오지 못했어요.' : '보관 장소를 찾을 수 없어요.'}
-        </Text>
+            } : undefined} onDeleted={parent ? () => {
+              if (!navigation.isFocused()) return;
+              router.dismissTo(result.path?.length === 2
+                ? { pathname: '/storage', params: { locationId: parent.id } }
+                : { pathname: '/folder/[id]', params: { id: parent.id } });
+            } : undefined}>
+              <EditableName id={id} name={current.name} inputLabel="새 폴더 이름" persistName={renameFolder} onSaved={(name) => {
+                setResult((previous) => previous?.id === id && previous.path
+                  ? { id, path: previous.path.map((folder) => folder.id === id ? { ...folder, name } : folder) }
+                  : previous);
+              }} />
+            </LocationTitle>
+            <ItemSearch locationName={current.name} input={search.input} onChangeInput={search.onChangeInput}
+              onLayout={search.onSearchLayout} />
+            <View style={search.query ? styles.dimmedContents : undefined}>
+              <LocationContents key={id} id={id} name={current.name} />
+            </View>
+          </>
+        ) : (
+          <Text style={screenStyles.body}>
+            {result.path === null ? '보관 장소를 불러오지 못했어요.' : '보관 장소를 찾을 수 없어요.'}
+          </Text>
+        )}
+      </ScrollView>
+      {current && search.query !== '' && (
+        <ItemSearchOverlay locationId={current.id} query={search.query} top={search.resultsTop} />
       )}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -132,6 +148,8 @@ function LocationTitle({ id, name, coverPath, children, onCoverSaved, onDeleted 
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  dimmedContents: { opacity: 0.69 },
   path: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
   segment: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   ancestor: { color: '#2D6654', flexShrink: 1, fontSize: 16, paddingVertical: 10, textDecorationLine: 'underline' },

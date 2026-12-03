@@ -4,8 +4,8 @@ export async function migrateDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA foreign_keys = ON');
   await db.withTransactionAsync(async () => {
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (version?.user_version === 5) return;
-    if (!version || ![0, 1, 2, 3, 4].includes(version.user_version)) {
+    if (version?.user_version === 6) return;
+    if (!version || ![0, 1, 2, 3, 4, 5].includes(version.user_version)) {
       throw new Error('지원하지 않는 보관함 데이터베이스 버전입니다.');
     }
 
@@ -22,8 +22,18 @@ export async function migrateDatabase(db: SQLiteDatabase) {
       );
     `);
     if (version.user_version < 4) await db.execAsync('ALTER TABLE folders ADD COLUMN cover_path TEXT;');
-    await db.execAsync(`ALTER TABLE items ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1));
-      PRAGMA user_version = 5;`);
+    if (version.user_version < 5) await db.execAsync('ALTER TABLE items ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1));');
+    await db.execAsync(`
+      CREATE TABLE item_extra_images (
+        id TEXT PRIMARY KEY NOT NULL,
+        item_id TEXT NOT NULL UNIQUE REFERENCES items(id) ON DELETE CASCADE,
+        relative_path TEXT NOT NULL,
+        mime_type TEXT,
+        byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+        created_at TEXT NOT NULL
+      );
+      PRAGMA user_version = 6;
+    `);
   });
 }
 

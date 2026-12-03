@@ -11,7 +11,14 @@ const itemColumns = 'items.id, items.name, item_images.relative_path AS photoPat
 const dateColumns = `items.created_at AS createdAt,
   MAX(items.updated_at, COALESCE(item_images.created_at, items.updated_at)) AS updatedAt`;
 const itemTables = 'FROM items LEFT JOIN item_images ON item_images.item_id = items.id';
-const insertImage = 'INSERT INTO item_images (id, item_id, relative_path, mime_type, byte_size, created_at) VALUES (?, ?, ?, ?, ?, ?)';
+type PhotoSlot = 'main' | 'extra';
+const imageTable = (slot: PhotoSlot) => slot === 'extra' ? 'item_extra_images' : 'item_images';
+const insertPhoto = (slot: PhotoSlot) => `INSERT INTO ${imageTable(slot)} (id, item_id, relative_path, mime_type, byte_size, created_at) VALUES (?, ?, ?, ?, ?, ?)`;
+const insertImage = insertPhoto('main');
+const insertItem = `INSERT INTO items (id, folder_id, name, note, created_at, updated_at)
+  SELECT ?, id, ?, ?, ?, ? FROM folders WHERE id = ?`;
+
+export type ItemDraft = { name: string; photo?: SelectedPhoto; extraPhoto?: SelectedPhoto; note?: string };
 
 const recentItemsByLocationCte = `WITH RECURSIVE location_folders(folder_id, location_id) AS (
        SELECT id, id FROM folders WHERE parent_id IS NULL
@@ -51,9 +58,10 @@ export async function listRecentItemsByLocation() {
 
 export async function getItemDetails(id: string) {
   const db = await getStorage();
-  const item = await db.getFirstAsync<DatedItem & { folderId: string; note: string | null; isFavorite?: 0 | 1 }>(
-    `SELECT ${itemColumns}, ${dateColumns}, items.folder_id AS folderId, items.note, items.is_favorite AS isFavorite
-     ${itemTables} WHERE items.id = ?`,
+  const item = await db.getFirstAsync<DatedItem & { folderId: string; note: string | null; isFavorite?: 0 | 1; extraPhotoPath?: string | null }>(
+    `SELECT ${itemColumns}, ${dateColumns}, items.folder_id AS folderId, items.note, items.is_favorite AS isFavorite,
+       item_extra_images.relative_path AS extraPhotoPath
+     ${itemTables} LEFT JOIN item_extra_images ON item_extra_images.item_id = items.id WHERE items.id = ?`,
     id,
   );
   if (!item) return null;
@@ -180,14 +188,14 @@ export async function attachItemPhoto(itemId: string, photo: SelectedPhoto) {
   }
 }
 
-export async function replaceItemPhoto(itemId: string, previousPath: string, photo: SelectedPhoto) {
+export async function replaceItemPhoto(itemId: string, previousPath: string, photo: SelectedPhoto, slot: PhotoSlot = 'main') {
   const db = await getStorage();
   const saved = await copyItemPhoto(photo, randomUUID());
   try {
     await db.withExclusiveTransactionAsync(async (transaction) => {
       const now = new Date().toISOString();
       const result = await transaction.runAsync(
-        `UPDATE item_images SET relative_path = ?, mime_type = ?, byte_size = ?, created_at = ?
+        `UPDATE ${imageTable(slot)} SET relative_path = ?, mime_type = ?, byte_size = ?, created_at = ?
          WHERE item_id = ? AND relative_path = ?`,
         saved.relativePath, photo.mimeType ?? null, saved.size, now, itemId, previousPath,
       );
@@ -203,11 +211,11 @@ export async function replaceItemPhoto(itemId: string, previousPath: string, pho
   return saved.relativePath;
 }
 
-export async function removeItemPhoto(itemId: string, photoPath: string) {
+export async function removeItemPhoto(itemId: string, photoPath: string, slot: PhotoSlot = 'main') {
   const db = await getStorage();
   await db.withExclusiveTransactionAsync(async (transaction) => {
     const result = await transaction.runAsync(
-      'DELETE FROM item_images WHERE item_id = ? AND relative_path = ?', itemId, photoPath,
+      `DELETE FROM ${imageTable(slot)} WHERE item_id = ? AND relative_path = ?`, itemId, photoPath,
     );
     if (!result.changes) throw new Error('삭제할 사진을 찾을 수 없어요.');
     await touchItem(transaction, itemId, new Date().toISOString());
@@ -222,18 +230,20 @@ async function touchItem(db: Awaited<ReturnType<typeof getStorage>>, id: string,
 
 export async function deleteItem(itemId: string) {
   const db = await getStorage();
-  let photoPath: string | undefined;
+  let photoPaths: string[] = [];
   await db.withExclusiveTransactionAsync(async (transaction) => {
-    const image = await transaction.getFirstAsync<{ relative_path: string }>(
-      'DELETE FROM item_images WHERE item_id = ? RETURNING relative_path',
-      itemId,
+    const images = await transaction.getAllAsync<{ relative_path: string }>(
+      'SELECT relative_path FROM item_images WHERE item_id = ? UNION ALL SELECT relative_path FROM item_extra_images WHERE item_id = ?',
+      itemId, itemId,
     );
+    await transaction.runAsync('DELETE FROM item_extra_images WHERE item_id = ?', itemId);
+    await transaction.runAsync('DELETE FROM item_images WHERE item_id = ?', itemId);
     const result = await transaction.runAsync('DELETE FROM items WHERE id = ?', itemId);
     if (!result.changes) throw new Error('삭제할 물건을 찾을 수 없어요.');
-    photoPath = image?.relative_path;
+    photoPaths = images.map(({ relative_path }) => relative_path);
   });
 
-  if (photoPath) discardStoredItemPhoto(photoPath);
+  photoPaths.forEach(discardStoredItemPhoto);
 }
 
 export async function createItem(folderId: string, name: string, { photo, note }: {
@@ -246,8 +256,6 @@ export async function createItem(folderId: string, name: string, { photo, note }
   const item = { id: randomUUID(), name: trimmed, photoPath: null };
   const now = new Date().toISOString();
   const db = await getStorage();
-  const insertItem = `INSERT INTO items (id, folder_id, name, note, created_at, updated_at)
-    SELECT ?, id, ?, ?, ?, ? FROM folders WHERE id = ?`;
   const params = [item.id, item.name, note?.trim() || null, now, now, folderId];
   if (!photo) {
     const result = await db.runAsync(insertItem, params);
@@ -269,6 +277,41 @@ export async function createItem(folderId: string, name: string, { photo, note }
     return { ...item, photoPath: saved.relativePath };
   } catch (error) {
     discardItemPhoto(saved.file);
+    throw error;
+  }
+}
+
+export async function createItems(folderId: string, drafts: ItemDraft[]) {
+  const items = drafts.map(({ name, note, photo, extraPhoto }) => ({
+    id: randomUUID(), name: name.trim(), note: note?.trim() || null, photo, extraPhoto,
+  }));
+  if (!items.length || items.some(({ name }) => !name)) throw new Error('물건 이름을 입력해 주세요.');
+
+  const db = await getStorage();
+  const photos: { itemId: string; imageId: string; slot: PhotoSlot; mimeType?: string | null; saved: Awaited<ReturnType<typeof copyItemPhoto>> }[] = [];
+  const now = new Date().toISOString();
+  try {
+    for (const item of items) {
+      for (const [slot, photo] of [['main', item.photo], ['extra', item.extraPhoto]] as const) {
+        if (!photo) continue;
+        const imageId = randomUUID();
+        photos.push({ itemId: item.id, imageId, slot, mimeType: photo.mimeType, saved: await copyItemPhoto(photo, imageId) });
+      }
+    }
+    await db.withExclusiveTransactionAsync(async (transaction) => {
+      for (const item of items) {
+        const result = await transaction.runAsync(insertItem, item.id, item.name, item.note, now, now, folderId);
+        if (!result.changes) throw new Error('보관 위치를 찾을 수 없어요.');
+      }
+      for (const photo of photos) {
+        await transaction.runAsync(
+          insertPhoto(photo.slot), photo.imageId, photo.itemId, photo.saved.relativePath,
+          photo.mimeType ?? null, photo.saved.size, now,
+        );
+      }
+    });
+  } catch (error) {
+    photos.forEach(({ saved }) => discardItemPhoto(saved.file));
     throw error;
   }
 }

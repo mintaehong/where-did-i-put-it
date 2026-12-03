@@ -10,6 +10,12 @@ import { colors, screenStyles } from './theme';
 
 const viewOptions = [{ value: 'grid', label: '카드' }, { value: 'list', label: '목록' }] as const;
 const cardsPerPage = 4;
+const cardColumnGap = 10;
+const cardRowGap = 12;
+const cardBorder = 1;
+const cardAspectRatio = 4 / 3;
+const listBorder = StyleSheet.hairlineWidth;
+const itemLineHeight = 22;
 const sortOptions = [
   { id: 'newest', label: '최근 등록순' },
   { id: 'oldest', label: '오래된 등록순' },
@@ -113,7 +119,7 @@ export default function FolderItems({ folderId, locationName }: { folderId: stri
               <Text style={[screenStyles.body, styles.emptyMessage]}>{locationName}에 둔 물건이 아직 없어요.</Text>
             </View>
           ) : (
-            <ItemCollection key={sort} items={sortedItems ?? items} isList={view === 'list'} />
+            <ItemCollection key={`${sort}-${view}`} items={sortedItems ?? items} isList={view === 'list'} />
           )}
           <Pressable
             accessibilityRole="button"
@@ -157,9 +163,17 @@ function ItemCollection({ items, isList }: {
   items: Awaited<ReturnType<typeof listItems>>;
   isList: boolean;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const [layoutWidth, setLayoutWidth] = useState<number>();
+  const [scrollOffset, setScrollOffset] = useState(0);
   const pageWidth = layoutWidth ?? Math.max(1, width - 48);
+  const minListRowHeight = Math.max(50, Math.ceil(itemLineHeight * fontScale) + 14 + listBorder);
+  const cardCaptionHeight = Math.max(42, Math.ceil(itemLineHeight * fontScale) + 12);
+  const cardMediaWidth = Math.max(0, (pageWidth - cardColumnGap) / 2 - 2 * cardBorder);
+  const cardPageHeight = 2 * (cardMediaWidth / cardAspectRatio + cardCaptionHeight + 2 * cardBorder) + cardRowGap;
+  const listContentHeight = cardPageHeight - 2 * listBorder;
+  const itemsPerPage = isList ? Math.max(1, Math.floor(listContentHeight / minListRowHeight)) : cardsPerPage;
+  const listRowHeight = Math.max(minListRowHeight, listContentHeight / itemsPerPage);
 
   function renderItem(item: typeof items[number], separated = false) {
     const mediaStyle = isList ? styles.listMedia : styles.cardMedia;
@@ -185,7 +199,7 @@ function ItemCollection({ items, isList }: {
           style={({ pressed }) => pressed && styles.cardPressed}
         >
           {isList ? (
-            <View style={[styles.listRow, separated && styles.listDivider]}>
+            <View style={[styles.listRow, { height: listRowHeight }, separated && styles.listDivider]}>
               {media}
               <Text numberOfLines={1} style={styles.cardName}>{item.name}</Text>
               <Text accessible={false} style={styles.cardChevron}>›</Text>
@@ -193,7 +207,7 @@ function ItemCollection({ items, isList }: {
           ) : (
             <View style={styles.itemCard}>
               {media}
-              <View style={styles.cardCaption}>
+              <View style={[styles.cardCaption, { height: cardCaptionHeight }]}>
                 <Text numberOfLines={1} style={styles.cardName}>{item.name}</Text>
                 <Text style={styles.cardChevron}>›</Text>
               </View>
@@ -219,22 +233,33 @@ function ItemCollection({ items, isList }: {
     });
   }
 
-  if (isList) return <View style={styles.itemList}>{items.map((item, index) => renderItem(item, index > 0))}</View>;
-  if (items.length <= cardsPerPage) return <View style={styles.itemGrid}>{renderCardRows(items)}</View>;
+  function renderPage(pageItems: typeof items) {
+    return isList
+      ? <View style={styles.itemList}>{pageItems.map((item, index) => renderItem(item, index > 0))}</View>
+      : <View style={styles.itemGrid}>{renderCardRows(pageItems)}</View>;
+  }
 
+  const pageCount = Math.ceil(items.length / itemsPerPage);
+  const thumbWidth = Math.min(pageWidth, Math.max(24, pageWidth / pageCount));
+  const progress = pageCount > 1 ? Math.max(0, Math.min(1, scrollOffset / (pageWidth * (pageCount - 1)))) : 0;
   return (
-    <View onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)} style={styles.cardPages}>
-      <ScrollView horizontal pagingEnabled keyboardShouldPersistTaps="handled">
-        {Array.from({ length: Math.ceil(items.length / cardsPerPage) }, (_, page) => {
-          const start = page * cardsPerPage;
-          return (
-            <View key={page} style={[styles.itemGrid, { width: pageWidth }]}>
-              {renderCardRows(items.slice(start, start + cardsPerPage))}
-            </View>
-          );
-        })}
-      </ScrollView>
-      <Text style={styles.pageHint}>옆으로 넘겨 더 보기 ›</Text>
+    <View testID="item-collection" onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)} style={styles.cardPages}>
+      {pageCount <= 1 ? renderPage(items) : <>
+        <ScrollView horizontal pagingEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+          onScroll={(event) => setScrollOffset(event.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
+          {Array.from({ length: pageCount }, (_, page) => {
+            const start = page * itemsPerPage;
+            return (
+              <View key={page} testID="item-collection-page" style={{ width: pageWidth, minHeight: isList ? cardPageHeight : undefined }}>
+                {renderPage(items.slice(start, start + itemsPerPage))}
+              </View>
+            );
+          })}
+        </ScrollView>
+        <View testID="item-card-scroll-indicator" accessible={false} importantForAccessibility="no-hide-descendants" style={styles.pageTrack}>
+          <View style={[styles.pageThumb, { width: thumbWidth, left: (pageWidth - thumbWidth) * progress }]} />
+        </View>
+      </>}
     </View>
   );
 }
@@ -298,33 +323,34 @@ const styles = StyleSheet.create({
     borderRadius: 10, backgroundColor: colors.primarySoft,
   },
   emptyMessage: { flex: 1 },
-  itemGrid: { gap: 12 },
-  cardRow: { flexDirection: 'row', gap: 10 },
+  itemGrid: { gap: cardRowGap },
+  cardRow: { flexDirection: 'row', gap: cardColumnGap },
   cardColumn: { flex: 1, minWidth: 0 },
   singleCardColumn: { maxWidth: '48%' },
   cardPages: { gap: 6 },
-  pageHint: { color: colors.muted, fontSize: 13, textAlign: 'right' },
+  pageTrack: { height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' },
+  pageThumb: { position: 'absolute', height: 4, borderRadius: 2, backgroundColor: colors.muted },
   itemList: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: listBorder,
     borderRadius: 14,
     overflow: 'hidden',
   },
   itemCard: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderWidth: 1,
+    borderWidth: cardBorder,
     borderRadius: 14,
     overflow: 'hidden',
   },
   cardPressed: { opacity: 0.78 },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingHorizontal: 12, paddingVertical: 7 },
-  listDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  cardMedia: { width: '100%', aspectRatio: 4 / 3, backgroundColor: colors.primarySoft },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 7 },
+  listDivider: { borderTopWidth: listBorder, borderTopColor: colors.border },
+  cardMedia: { width: '100%', aspectRatio: cardAspectRatio, backgroundColor: colors.primarySoft },
   listMedia: { width: 32, height: 32, borderRadius: 8, backgroundColor: colors.primarySoft },
   cardPlaceholder: { alignItems: 'center', justifyContent: 'center' },
-  cardCaption: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 42, paddingHorizontal: 10, paddingVertical: 6 },
-  cardName: { color: colors.text, flex: 1, fontSize: 15, fontWeight: '700' },
-  cardChevron: { color: colors.muted, fontSize: 18 },
+  cardCaption: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6 },
+  cardName: { color: colors.text, flex: 1, fontSize: 15, lineHeight: itemLineHeight, fontWeight: '700' },
+  cardChevron: { color: colors.muted, fontSize: 18, lineHeight: itemLineHeight },
 });

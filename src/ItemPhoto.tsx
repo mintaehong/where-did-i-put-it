@@ -12,9 +12,11 @@ type PhotoProps = {
   itemId: string;
   itemName: string;
   previousPath: string | null;
+  extra?: boolean;
   onSaved: (path: string | null) => void;
 } | {
   photo?: SelectedPhoto;
+  title?: string;
   onChange: (photo?: SelectedPhoto) => void;
   onPickingChange: (picking: boolean) => void;
   disabled: boolean;
@@ -106,7 +108,8 @@ export default function ItemPhoto(props: PhotoProps) {
   function deletePhoto() {
     if (!detail || !previousPath) return;
     return runPhotoAction(async () => {
-      await removeItemPhoto(detail.itemId, previousPath);
+      if (detail.extra) await removeItemPhoto(detail.itemId, previousPath, 'extra');
+      else await removeItemPhoto(detail.itemId, previousPath);
       setConfirmDelete(false);
       detail.onSaved(null);
     }, '사진을 삭제하지 못했어요. 다시 시도해 주세요.');
@@ -136,6 +139,7 @@ export default function ItemPhoto(props: PhotoProps) {
   const canViewPhoto = detail && existingUri && !photo && existingUri !== failedUri;
   return (
     <View style={styles.photoPanel}>
+      {draft?.title && <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{draft.title}</Text>}
       {canViewPhoto ? (
         <Pressable accessibilityRole="button" accessibilityLabel="사진 크게 보기" onPress={() => setViewingPhoto(true)}>
           {photoImage}
@@ -192,7 +196,9 @@ export default function ItemPhoto(props: PhotoProps) {
               disabled={busy || displayedUri === failedUri}
               onPress={() => runPhotoAction(async () => {
                 const path = previousPath
-                  ? await replaceItemPhoto(detail.itemId, previousPath, photo)
+                  ? await (detail.extra
+                    ? replaceItemPhoto(detail.itemId, previousPath, photo, 'extra')
+                    : replaceItemPhoto(detail.itemId, previousPath, photo))
                   : await attachItemPhoto(detail.itemId, photo);
                 detail.onSaved(path);
                 setPhoto(undefined);
@@ -220,7 +226,7 @@ export default function ItemPhoto(props: PhotoProps) {
           </View>
       ) : !previousPath ? (
         <>
-          <Text accessibilityRole="header" style={styles.label}>사진 추가</Text>
+          {!draft?.title && <Text accessibilityRole="header" style={styles.label}>사진 추가</Text>}
           <PhotoChoices disabled={disabled} onChoose={choose} />
         </>
       ) : (

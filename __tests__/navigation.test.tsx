@@ -14,11 +14,12 @@ import RecentScreen from '../app/recent';
 import NewPlaceScreen from '../app/place/new';
 import StorageScreen from '../app/storage';
 import { createChildFolder, createRootFolder, deleteChildFolder, deleteRootFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, updateFolderCover } from '../src/db/folders';
-import { askForItems, attachItemPhoto, createItem, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
+import { askForItems, attachItemPhoto, createItem, createItems, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('../src/db/items', () => ({
   createItem: jest.fn(),
+  createItems: jest.fn(),
   attachItemPhoto: jest.fn(),
   replaceItemPhoto: jest.fn(),
   removeItemPhoto: jest.fn(),
@@ -64,6 +65,8 @@ test('홈에서 자주 찾는 물건을 열고 별표를 해제하면 목록에�
   await fireEvent.press(screen.getByRole('button', { name: '보관 위치 선택' }));
   await fireEvent.press(await screen.findByRole('button', { name: '우리 집' }));
   await fireEvent.press(screen.getByRole('button', { name: '이 위치 선택' }));
+  expect(screen.getByRole('button', { name: '물건 저장' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: '목록에 물건 추가' }));
   expect(screen.getByRole('button', { name: '물건 저장' })).toBeEnabled();
   await act(() => router.back());
   await fireEvent.press(screen.getByRole('link', { name: '최근 물건' }));
@@ -95,6 +98,9 @@ test('카메라 권한을 요청하고 촬영한 사진과 메모를 함께 저�
   await fireEvent.press(await screen.findByRole('button', { name: '물건 추가' }));
   expect(screen).toHavePathname('/item/new');
   await fireEvent.changeText(await screen.findByLabelText('물건 이름'), '시계');
+  expect(screen.queryByLabelText('물건 메모')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '목록에 물건 추가' }));
+  await fireEvent.press(screen.getByRole('button', { name: '시계' }));
   await fireEvent.changeText(screen.getByLabelText('물건 메모'), '검은 파우치 안');
   await fireEvent.press(screen.getByRole('button', { name: '사진 찍기' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/카메라 권한/);
@@ -271,6 +277,7 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   expect(await screen.findByText('우리 집 › 침실 › 옷장')).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: '물건 저장' })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText('물건 이름'), ' 여권 ');
+  await fireEvent.press(screen.getByRole('button', { name: '목록에 물건 추가' }));
   jest.mocked(listItems).mockResolvedValueOnce([passport]);
   await fireEvent.press(screen.getByRole('button', { name: '물건 저장' }));
   expect(screen).toHavePathname('/folder/closet');
@@ -295,6 +302,8 @@ test('앨범 사진을 미리 보고 물건과 함께 저장한다', async () =>
 
   await fireEvent.press(await screen.findByRole('button', { name: '물건 추가' }));
   await fireEvent.changeText(await screen.findByLabelText('물건 이름'), '시계');
+  await fireEvent.press(screen.getByRole('button', { name: '목록에 물건 추가' }));
+  await fireEvent.press(screen.getByRole('button', { name: '시계' }));
   await fireEvent.press(screen.getByRole('button', { name: /앨범에서 사진 추가/ }));
   expect(await screen.findByLabelText('선택한 사진')).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: '사진 제거' }));
@@ -488,6 +497,22 @@ test('보관함에서 물건 이름 일부를 입력하면 바로 결과가 나�
   expect(screen.getByText('수정일 2026. 11. 27.')).toBeOnTheScreen();
 });
 
+test('안쪽 공간에서 검색하면 현재 공간을 기준으로 물건을 찾는다', async () => {
+  const result = {
+    id: 'watch', name: '손목시계', photoPath: null, folderId: 'closet',
+    path: [{ id: 'home', name: '우리 집' }, { id: 'bedroom', name: '안방' }, { id: 'closet', name: '옷장' }],
+  };
+  jest.mocked(searchItems).mockResolvedValueOnce([result]);
+  await renderRouter({ 'folder/[id]': FolderScreen }, { initialUrl: '/folder/bedroom' });
+
+  const input = await screen.findByLabelText('안방에서 물건 찾기');
+  await fireEvent.changeText(input, '시계');
+  expect(await screen.findByRole('link', { name: /손목시계/ })).toBeOnTheScreen();
+  expect(searchItems).toHaveBeenLastCalledWith('시계', 'bedroom');
+  await fireEvent.press(screen.getByRole('button', { name: '검색어 지우기' }));
+  expect(screen.queryByRole('link', { name: /손목시계/ })).toBeNull();
+});
+
 test('홈에서 대화 화면을 열고 여러 질문을 보낸 뒤 물건 상세를 연다', async () => {
   const item = {
     id: 'sticker', name: '스티커', photoPath: null, folderId: 'closet',
@@ -627,6 +652,47 @@ test('목록에서 물건 상세를 열어 사진과 전체 보관 위치를 확
   expect(await screen.findByRole('link', { name: '손목시계' })).toBeOnTheScreen();
 });
 
+test('여러 물건을 같은 위치에 연달아 저장하고 실패한 입력은 유지한다', async () => {
+  const watch = { id: 'watch', name: '시계', photoPath: null };
+  const passport = { id: 'passport', name: '여권', photoPath: null };
+  const watchPhoto = { uri: 'file:///cache/watch.jpg', width: 100, height: 100 };
+  jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
+  jest.mocked(createItems).mockRejectedValueOnce(new Error('save failed')).mockResolvedValueOnce(undefined);
+  jest.mocked(launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [watchPhoto] });
+  await renderRouter({ storage: StorageScreen, 'item/new': NewItemScreen }, { initialUrl: '/storage' });
+
+  await fireEvent.press(await screen.findByRole('button', { name: '물건 추가' }));
+  const entry = await screen.findByLabelText('물건 이름');
+  expect(screen.queryByRole('button', { name: '앨범에서 사진 추가' })).toBeNull();
+  await fireEvent.changeText(entry, '손목시계');
+  await fireEvent(entry, 'submitEditing');
+  expect(entry).toHaveProp('value', '');
+  await fireEvent.press(screen.getByRole('button', { name: '손목시계' }));
+  await fireEvent.changeText(screen.getByLabelText('담은 물건 이름'), watch.name);
+  await fireEvent.press(screen.getByRole('button', { name: '앨범에서 사진 추가' }));
+  await fireEvent.press(screen.getByRole('button', { name: watch.name }));
+  expect(screen.getByText('사진 1장')).toBeOnTheScreen();
+  await fireEvent.changeText(entry, passport.name);
+  expect(screen.queryByRole('button', { name: '물건 2개 저장' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '목록에 물건 추가' }));
+  await fireEvent.changeText(entry, '우산');
+  expect(createItems).not.toHaveBeenCalled();
+  const save = () => fireEvent.press(screen.getByRole('button', { name: '물건 2개 저장' }));
+  await save();
+  expect(screen.getByRole('alert')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: watch.name })).toBeOnTheScreen();
+  expect(entry).toHaveProp('value', '우산');
+
+  jest.mocked(listItems).mockResolvedValueOnce([watch, passport]);
+  await save();
+  expect(createItems).toHaveBeenLastCalledWith('home', [
+    { name: watch.name, note: '', photo: watchPhoto },
+    { name: passport.name, note: '' },
+  ]);
+  expect(screen).toHavePathname('/storage');
+  expect(await screen.findByRole('link', { name: '여권' })).toBeOnTheScreen();
+});
+
 test('카드는 물건 수만큼 표시하고 목록은 이름 왼쪽에 사진을 표시한다', async () => {
   jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
   jest.mocked(listItems).mockResolvedValueOnce([
@@ -646,19 +712,22 @@ test('카드는 물건 수만큼 표시하고 목록은 이름 왼쪽에 사진�
   expect(photo.parent?.children.indexOf(photo)).toBeLessThan(photo.parent?.children.indexOf(name) ?? -1);
 });
 
-test('물건이 네 개를 넘으면 카드 보기에서 옆으로 넘길 수 있다', async () => {
+test('카드와 목록을 각각 화면 높이에 맞춰 옆으로 넘길 수 있다', async () => {
   jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
-  jest.mocked(listItems).mockResolvedValueOnce(Array.from({ length: 5 }, (_, index) => ({
+  jest.mocked(listItems).mockResolvedValueOnce(Array.from({ length: 7 }, (_, index) => ({
     id: `item-${index}`, name: `물건 ${index + 1}`, photoPath: null,
   })));
   await renderRouter({ storage: StorageScreen }, { initialUrl: '/storage' });
 
-  expect(await screen.findByText(/옆으로 넘겨 더 보기/)).toBeOnTheScreen();
+  expect(await screen.findByTestId('item-card-scroll-indicator', { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByRole('link', { name: '물건 5' })).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: '목록 보기' }));
-  expect(screen.queryByText(/옆으로 넘겨 더 보기/)).toBeNull();
-  expect(screen.getAllByRole('link', { name: /^물건 \d/ })).toHaveLength(5);
-  expect(screen.getAllByRole('link', { name: /^물건 \d/ })[0]).toHaveProp('accessibilityLabel', '물건 5');
+  await fireEvent(screen.getByTestId('item-collection'), 'layout', { nativeEvent: { layout: { width: 320 } } });
+  const pages = screen.getAllByTestId('item-collection-page');
+  expect(pages.map((page) => within(page).getAllByRole('link').length)).toEqual([6, 1]);
+  expect(screen.getByTestId('item-card-scroll-indicator', { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getAllByRole('link', { name: /^물건 \d/ })).toHaveLength(7);
+  expect(screen.getAllByRole('link', { name: /^물건 \d/ })[0]).toHaveProp('accessibilityLabel', '물건 7');
   await fireEvent.press(screen.getByRole('button', { name: '물건 정렬, 최근 등록순' }));
   expect(screen.getByRole('button', { name: '최근 등록순', selected: true })).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: '이름순' }));

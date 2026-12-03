@@ -1,11 +1,10 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { HeaderHeightContext } from 'expo-router/react-navigation';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Button, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Button, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import DeleteFolderAction from '../src/DeleteFolderAction';
 import LocationContents from '../src/LocationContents';
-import ItemSearch, { ItemSearchResults } from '../src/ItemSearch';
+import ItemSearch, { ItemSearchOverlay, useLocationSearch } from '../src/ItemSearch';
 import { listRootFolders } from '../src/db/folders';
 import TabSlide from '../src/TabSlide';
 import { colors, screenStyles } from '../src/theme';
@@ -17,19 +16,15 @@ type FolderList =
 export default function StorageScreen() {
   const [result, setResult] = useState<FolderList>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [searchInput, setSearchInput] = useState('');
-  const [searchBottom, setSearchBottom] = useState(0);
-  const [searchScrollTop, setSearchScrollTop] = useState(0);
+  const search = useLocationSearch();
   const [menuTop, setMenuTop] = useState<number | null>(null);
   const triggerBottom = useRef(screenStyles.content.padding + 44);
-  const scrollTop = useRef(0);
   const router = useRouter();
-  const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const { locationId: selectedId } = useLocalSearchParams<{ locationId?: string }>();
   const roots = result.status === 'ready' ? result.folders : [];
   const selected = roots.find((folder) => folder.id === selectedId) ?? roots[0];
   const showLocations = menuTop !== null && roots.length > 1;
-  const query = searchInput.trim();
+  const { query } = search;
 
   const closeLocations = useCallback(() => setMenuTop(null), []);
 
@@ -67,10 +62,7 @@ export default function StorageScreen() {
           scrollEnabled={!query}
           accessibilityElementsHidden={showLocations}
           importantForAccessibility={showLocations ? 'no-hide-descendants' : 'auto'}
-          onScroll={(event) => {
-            scrollTop.current = event.nativeEvent.contentOffset.y;
-            if (query) setSearchScrollTop(scrollTop.current);
-          }}
+          onScroll={search.onScroll}
           scrollEventThrottle={16}
         >
           <View style={styles.locationHeader} onLayout={({ nativeEvent: { layout } }) => {
@@ -83,7 +75,7 @@ export default function StorageScreen() {
                 accessibilityState={{ expanded: showLocations }}
                 onPress={() => {
                   Keyboard.dismiss();
-                  setMenuTop(Math.max(4, triggerBottom.current - scrollTop.current + 6));
+                  setMenuTop(Math.max(4, triggerBottom.current - search.scrollTop.current + 6));
                 }}
                 style={({ pressed }) => [styles.locationTrigger, pressed && styles.pressed]}
               >
@@ -104,7 +96,7 @@ export default function StorageScreen() {
                 coverPath={selected.coverPath}
                 onDeleted={() => {
                   setResult({ status: 'ready', folders: roots.filter((folder) => folder.id !== selected.id) });
-                  setSearchInput('');
+                  search.onChangeInput('');
                   router.dismissTo('/');
                 }}
               />
@@ -113,12 +105,9 @@ export default function StorageScreen() {
           {selected && (
             <ItemSearch
               locationName={selected.name}
-              input={searchInput}
-              onChangeInput={(value) => {
-                setSearchScrollTop(scrollTop.current);
-                setSearchInput(value);
-              }}
-              onLayout={({ nativeEvent: { layout } }) => setSearchBottom(layout.y + layout.height)}
+              input={search.input}
+              onChangeInput={search.onChangeInput}
+              onLayout={search.onSearchLayout}
             />
           )}
           {result.status === 'loading' && <ActivityIndicator accessibilityLabel="보관함 불러오는 중" />}
@@ -140,20 +129,9 @@ export default function StorageScreen() {
             </View>
           )}
         </ScrollView>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={headerHeight}
-          pointerEvents="box-none"
-          style={StyleSheet.absoluteFill}
-        >
-          <View pointerEvents="box-none" style={styles.screen}>
-            {selected && query !== '' && !showLocations && (
-              <View pointerEvents="box-none" style={[styles.searchOverlay, { top: Math.max(0, searchBottom - searchScrollTop + 4) }]}>
-                <ItemSearchResults locationId={selected.id} query={query} />
-              </View>
-            )}
-          </View>
-        </KeyboardAvoidingView>
+        {selected && query !== '' && !showLocations && (
+          <ItemSearchOverlay locationId={selected.id} query={query} top={search.resultsTop} />
+        )}
         {showLocations && (
           <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={closeLocations}>
             <Pressable accessibilityRole="button" accessibilityLabel="장소 목록 닫기" style={StyleSheet.absoluteFill} onPress={closeLocations} />
@@ -193,9 +171,6 @@ const styles = StyleSheet.create({
   collections: { gap: screenStyles.content.gap },
   dimmedCollections: { opacity: 0.69 },
   screen: { flex: 1 },
-  searchOverlay: {
-    position: 'absolute', left: screenStyles.content.padding, right: screenStyles.content.padding, bottom: 8,
-  },
   locationHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   locationTrigger: { flexShrink: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   triggerName: { flexShrink: 1 },

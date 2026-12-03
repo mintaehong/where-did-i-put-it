@@ -223,11 +223,12 @@ async function deleteFolderSubtree(id: string, scope: 'root' | 'child', confirme
     );
     if (folders.length === 0) return;
 
-    const items = await transaction.getAllAsync<{ photoPath: string | null }>(
+    const items = await transaction.getAllAsync<{ photoPath: string | null; extraPhotoPath: string | null }>(
       `${folderSubtree}
-       SELECT item_images.relative_path AS photoPath
+       SELECT item_images.relative_path AS photoPath, item_extra_images.relative_path AS extraPhotoPath
        FROM items JOIN subtree ON items.folder_id = subtree.id
-       LEFT JOIN item_images ON item_images.item_id = items.id`,
+       LEFT JOIN item_images ON item_images.item_id = items.id
+       LEFT JOIN item_extra_images ON item_extra_images.item_id = items.id`,
       id,
     );
     const contents = { folderCount: folders.length - 1, itemCount: items.length };
@@ -238,6 +239,11 @@ async function deleteFolderSubtree(id: string, scope: 'root' | 'child', confirme
     }
 
     if (items.length > 0) {
+      await transaction.runAsync(
+        `${folderSubtree}
+         DELETE FROM item_extra_images WHERE item_id IN (SELECT id FROM items WHERE folder_id IN (SELECT id FROM subtree))`,
+        id,
+      );
       await transaction.runAsync(
         `${folderSubtree}
          DELETE FROM item_images WHERE item_id IN (SELECT id FROM items WHERE folder_id IN (SELECT id FROM subtree))`,
@@ -254,7 +260,7 @@ async function deleteFolderSubtree(id: string, scope: 'root' | 'child', confirme
     deletion.outcome = {
       status: 'deleted',
       covers: folders.map((folder) => folder.coverPath),
-      photos: items.map((item) => item.photoPath),
+      photos: items.flatMap(({ photoPath, extraPhotoPath }) => [photoPath, extraPhotoPath]),
     };
   });
 

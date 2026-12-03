@@ -1,19 +1,19 @@
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { NameInput } from '../../src/EditableName';
 import FormSaveButton from '../../src/FormSaveButton';
 import ItemLocation from '../../src/ItemLocation';
 import ItemNote from '../../src/ItemNote';
 import ItemPhoto from '../../src/ItemPhoto';
 import ItemScreenScroll from '../../src/ItemScreenScroll';
 import { getFolderPath } from '../../src/db/folders';
-import { createItem } from '../../src/db/items';
-import type { SelectedPhoto } from '../../src/itemPhotoFiles';
+import { createItem, createItems, type ItemDraft } from '../../src/db/items';
 import { colors, screenStyles } from '../../src/theme';
 
 type FolderPath = Awaited<ReturnType<typeof getFolderPath>>;
+type DraftRow = ItemDraft & { id: number; note: string };
+const emptyDraft = (id: number): DraftRow => ({ id, name: '', note: '' });
 
 export default function NewItemScreen() {
   const { folderId } = useLocalSearchParams<{ folderId?: string }>();
@@ -25,16 +25,21 @@ function NewItem({ folderId }: { folderId?: string }) {
   const navigation = useNavigation();
   const [origin, setOrigin] = useState<FolderPath | null>();
   const [path, setPath] = useState<FolderPath>([]);
-  const [name, setName] = useState('');
-  const [note, setNote] = useState('');
-  const [photo, setPhoto] = useState<SelectedPhoto>();
+  const [rows, setRows] = useState<DraftRow[]>([]);
+  const [expanded, setExpanded] = useState<number>();
+  const [entry, setEntry] = useState('');
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const nextId = useRef(1);
+  const entryInput = useRef<ComponentRef<typeof TextInput>>(null);
   const pending = useRef(false);
   const pickingPhoto = useRef(false);
   const destination = path.at(-1);
-  const saveDisabled = picking || saving || !name.trim() || !destination;
+  const entryName = entry.trim();
+  const unnamedRows = rows.some(({ name }) => !name.trim());
+  const count = rows.length;
+  const saveDisabled = picking || saving || !destination || count === 0 || unnamedRows;
 
   useEffect(() => {
     if (!folderId) {
@@ -53,14 +58,48 @@ function NewItem({ folderId }: { folderId?: string }) {
     return () => { active = false; };
   }, [folderId]);
 
+  function addEntry() {
+    if (!entryName || pending.current || pickingPhoto.current) return;
+    const row = { ...emptyDraft(nextId.current++), name: entryName };
+    setRows((current) => [...current, row]);
+    setEntry('');
+    setExpanded(undefined);
+    setSaveError(false);
+    entryInput.current?.focus();
+  }
+
+  function updateRow(id: number, changes: Partial<ItemDraft>) {
+    setRows((current) => current.map((row) => row.id === id ? { ...row, ...changes } : row));
+  }
+
+  function setPhotoPicking(active: boolean) {
+    pickingPhoto.current = active;
+    setPicking(active);
+  }
+
+  function details(row: DraftRow) {
+    return (
+      <>
+        <ItemPhoto title="사진 추가" photo={row.photo} onChange={(photo) => updateRow(row.id, { photo })}
+          disabled={saving} onPickingChange={setPhotoPicking} />
+        <ItemNote note={row.note} onChange={(note) => updateRow(row.id, { note })} disabled={saving} />
+      </>
+    );
+  }
+
   async function save() {
-    const trimmed = name.trim();
-    if (!trimmed || !destination || pending.current || pickingPhoto.current) return;
+    if (saveDisabled || !destination || pending.current || pickingPhoto.current) return;
     pending.current = true;
     setSaving(true);
     setSaveError(false);
     try {
-      await createItem(destination.id, trimmed, { photo, note });
+      const drafts: ItemDraft[] = rows.map(({ name, note, photo }) => ({ name: name.trim(), note, photo }));
+      const first = drafts[0];
+      if (drafts.length === 1) {
+        await createItem(destination.id, first.name, { photo: first.photo, note: first.note });
+      } else {
+        await createItems(destination.id, drafts);
+      }
     } catch {
       pending.current = false;
       setSaving(false);
@@ -68,14 +107,18 @@ function NewItem({ folderId }: { folderId?: string }) {
       return;
     }
     if (!navigation.isFocused()) {
-      setName('');
-      setNote('');
-      setPhoto(undefined);
+      setRows([]);
+      setEntry('');
+      setExpanded(undefined);
       setPath(origin ?? []);
       pending.current = false;
       setSaving(false);
       return;
     }
+    finish();
+  }
+
+  function finish() {
     if (router.canGoBack()) router.back();
     else if (origin && origin.length > 1 && folderId) {
       router.replace({ pathname: '/folder/[id]', params: { id: folderId } });
@@ -94,30 +137,85 @@ function NewItem({ folderId }: { folderId?: string }) {
         </Text>
       ) : (
         <>
-          <NameInput
-            accessibilityLabel="물건 이름"
-            placeholder="물건 이름"
-            placeholderTextColor={colors.muted}
-            value={name}
-            editable={!saving}
-            onChangeText={setName}
-            returnKeyType="done"
-          />
-          <ItemPhoto
-            photo={photo}
-            onChange={setPhoto}
-            disabled={saving}
-            onPickingChange={(active) => {
-              pickingPhoto.current = active;
-              setPicking(active);
-            }}
-          />
           <ItemLocation folderId={destination?.id} path={path} onMoved={(_folder, nextPath) => setPath(nextPath)} disabled={saving} />
-          <ItemNote note={note} onChange={setNote} disabled={saving} />
+          <View style={styles.entry}>
+            <TextInput ref={entryInput} accessibilityLabel="물건 이름" placeholder="물건 이름"
+              placeholderTextColor={colors.muted} value={entry} onChangeText={setEntry} editable={!saving}
+              returnKeyType="done" returnKeyLabel="추가" submitBehavior="submit"
+              onSubmitEditing={addEntry} style={styles.rowInput} />
+            <Pressable accessibilityRole="button" accessibilityLabel="목록에 물건 추가" disabled={!entryName || picking || saving}
+              onPress={addEntry} style={[styles.add, (!entryName || picking || saving) && styles.disabled]}>
+              <Text style={styles.label}>추가</Text>
+            </Pressable>
+          </View>
+          {rows.length > 0 && (
+            <View style={styles.listSection}>
+              <Text accessibilityRole="header" style={screenStyles.sectionHeading}>저장할 물건 {rows.length}개</Text>
+              <View style={styles.list}>
+                {rows.map((row, index) => {
+                  const photoStatus = row.photo ? '사진 1장' : '사진 없음';
+                  return (
+                    <View key={row.id} style={index > 0 && styles.divider}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={row.name.trim() || '이름 없는 물건'}
+                        accessibilityHint={photoStatus}
+                        accessibilityState={{ expanded: expanded === row.id }}
+                        disabled={picking || saving} onPress={() => setExpanded((id) => id === row.id ? undefined : row.id)}
+                        style={styles.listRow}>
+                        <View style={styles.itemName}>
+                          <Text numberOfLines={1} style={styles.label}>{row.name.trim() || '이름 없는 물건'}</Text>
+                          <Text style={styles.photoHint}>{photoStatus}</Text>
+                        </View>
+                        <Text style={styles.indicator}>{expanded === row.id ? '⌃' : '⌄'}</Text>
+                      </Pressable>
+                      {expanded === row.id && (
+                        <View style={styles.details}>
+                          <TextInput accessibilityLabel="담은 물건 이름" placeholder="물건 이름"
+                            placeholderTextColor={colors.muted} value={row.name} editable={!saving}
+                            onChangeText={(name) => updateRow(row.id, { name })} style={styles.editInput} />
+                          {details(row)}
+                          <Pressable accessibilityRole="button" disabled={picking || saving} onPress={() => {
+                            setRows((current) => current.filter(({ id }) => id !== row.id));
+                            setExpanded(undefined);
+                          }} style={styles.remove}>
+                            <Text style={styles.removeLabel}>목록에서 빼기</Text>
+                          </Pressable>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+          {unnamedRows && (
+            <Text style={screenStyles.body}>이름이 비어 있는 물건이 있어요.</Text>
+          )}
           {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>물건을 저장하지 못했어요. 다시 시도해 주세요.</Text>}
-          <FormSaveButton label="물건 저장" saving={saving} disabled={saveDisabled} onPress={save} />
+          <FormSaveButton label={count > 1 ? `물건 ${count}개 저장` : '물건 저장'}
+            saving={saving} disabled={saveDisabled} onPress={save} />
         </>
       )}
     </ItemScreenScroll>
   );
 }
+
+const styles = StyleSheet.create({
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14 },
+  rowInput: {
+    flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 8, fontSize: 16, color: colors.text,
+  },
+  add: { minHeight: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft, borderRadius: 10 },
+  listSection: { gap: 8 },
+  list: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  listRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8 },
+  itemName: { flex: 1, gap: 2 },
+  photoHint: { color: colors.muted, fontSize: 13 },
+  indicator: { color: colors.muted, fontSize: 15 },
+  details: { gap: 10, paddingHorizontal: 12, paddingBottom: 8 },
+  editInput: { minHeight: 44, paddingHorizontal: 4, borderBottomWidth: 1, borderColor: colors.border, fontSize: 16, color: colors.text },
+  remove: { minHeight: 44, alignSelf: 'flex-end', justifyContent: 'center', paddingHorizontal: 8 },
+  removeLabel: { color: colors.accent, fontSize: 14, fontWeight: '600' },
+  label: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  disabled: { color: colors.muted, opacity: 0.55 },
+});

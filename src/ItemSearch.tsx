@@ -1,10 +1,49 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
+import { useCallback, useContext, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { searchItems } from './db/items';
 import ItemResult from './ItemResult';
-import { colors } from './theme';
+import { colors, screenStyles } from './theme';
+
+export function useLocationSearch() {
+  const [input, setInput] = useState('');
+  const [searchBottom, setSearchBottom] = useState(0);
+  const [searchScrollTop, setSearchScrollTop] = useState(0);
+  const scrollTop = useRef(0);
+  const query = input.trim();
+
+  return {
+    input,
+    query,
+    scrollTop,
+    resultsTop: Math.max(0, searchBottom - searchScrollTop + 4),
+    onChangeInput: (value: string) => {
+      setSearchScrollTop(scrollTop.current);
+      setInput(value);
+    },
+    onSearchLayout: ({ nativeEvent: { layout } }: LayoutChangeEvent) => setSearchBottom(layout.y + layout.height),
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollTop.current = nativeEvent.contentOffset.y;
+      if (query) setSearchScrollTop(scrollTop.current);
+    },
+  };
+}
+
+export function ItemSearchOverlay({ locationId, query, top }: { locationId: string; query: string; top: number }) {
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={headerHeight} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      <View pointerEvents="box-none" style={styles.overlayContent}>
+        <View pointerEvents="box-none" style={[styles.overlayResults, { top }]}>
+          <ItemSearchResults locationId={locationId} query={query} />
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
 
 export default function ItemSearch({ locationName, input, onChangeInput, onLayout }: {
   locationName: string;
@@ -91,6 +130,8 @@ export function ItemSearchResults({ locationId, query }: { locationId: string; q
 }
 
 const styles = StyleSheet.create({
+  overlayContent: { flex: 1 },
+  overlayResults: { position: 'absolute', left: screenStyles.content.padding, right: screenStyles.content.padding, bottom: 8 },
   searchBar: {
     flexDirection: 'row', alignItems: 'center', gap: 8, padding: 4, paddingLeft: 8,
     borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
