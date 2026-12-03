@@ -1,7 +1,7 @@
 import { launchCameraAsync, launchImageLibraryAsync, PermissionStatus, requestCameraPermissionsAsync } from 'expo-image-picker';
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
-import { Keyboard, Platform } from 'react-native';
+import { Keyboard, Platform, StyleSheet } from 'react-native';
 
 import RootLayout from '../app/_layout';
 import AskScreen from '../app/ask';
@@ -237,7 +237,25 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   expect(screen.getByLabelText('왼쪽 위 모서리')).toBeOnTheScreen();
   expect(screen.getByLabelText('왼쪽 아래 모서리')).toBeOnTheScreen();
   await fireEvent(screen.getByLabelText('왼쪽 벽'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
-  await fireEvent(screen.getByLabelText('오른쪽 벽'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  const wall = screen.getByLabelText('오른쪽 벽');
+  const board = screen.getByTestId('layout-edit-board');
+  const startWidth = Number(StyleSheet.flatten(board.props.style).width);
+  const point = (pageX: number) => ({ nativeEvent: { pageX, pageY: 100 } });
+  await fireEvent(wall, 'responderGrant', point(100));
+  let frame: ((time: number) => void) | undefined;
+  const animation = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementationOnce((callback) => {
+    frame = callback;
+    return 1;
+  });
+  try {
+    await fireEvent(wall, 'responderMove', point(120));
+    expect(frame).toBeDefined();
+    await act(() => { frame?.(16); });
+  } finally {
+    animation.mockRestore();
+  }
+  expect(Number(StyleSheet.flatten(board.props.style).width)).toBeGreaterThan(startWidth);
+  await fireEvent(wall, 'responderRelease', point(120));
   await fireEvent(screen.getByLabelText('오른쪽 위 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
   await fireEvent(screen.getByLabelText('오른쪽 아래 모서리'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
   await fireEvent.press(screen.getByRole('button', { name: '완료' }));
