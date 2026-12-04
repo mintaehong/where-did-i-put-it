@@ -1,9 +1,11 @@
+import { Redirect } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
 import { ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { KeyboardProvider, KeyboardStickyView } from 'react-native-keyboard-controller';
 
 import { askForItems } from '../src/db/items';
+import { features } from '../src/features';
 import ItemResult from '../src/ItemResult';
 import TabSlide from '../src/TabSlide';
 import { colors } from '../src/theme';
@@ -12,6 +14,7 @@ type Matches = Awaited<ReturnType<typeof askForItems>>;
 type Turn = { question: string; results?: Matches | null };
 
 export default function AskScreen() {
+  if (!features.ask) return <Redirect href="/" />;
   if (Platform.OS === 'ios') {
     return (
       <KeyboardProvider preload={false}>

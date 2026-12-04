@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import dismissKeyboardIfOpen from './dismissKeyboardIfOpen';
+import { features } from './features';
 import { colors } from './theme';
 
 const tabs = [
@@ -17,13 +18,14 @@ type TabPath = typeof tabs[number]['path'];
 export default function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
-  const currentTab = tabs.find((tab) => tab.path === pathname)?.path;
+  const visibleTabs = features.ask ? tabs : tabs.filter(({ path }) => path !== '/ask');
+  const currentTab = visibleTabs.find((tab) => tab.path === pathname)?.path;
   const homeRoute = pathname === '/favorites' || pathname === '/recent' || pathname === '/place/new';
   const knownTab = currentTab ?? (homeRoute ? '/' : pathname.startsWith('/folder/') ? '/storage' : undefined);
   const previousTab = useRef<TabPath>('/storage');
   const transitionId = useRef(0);
   const selected = knownTab ?? previousTab.current;
-  const selectedIndex = tabs.findIndex((tab) => tab.path === selected);
+  const selectedIndex = visibleTabs.findIndex((tab) => tab.path === selected);
 
   useEffect(() => {
     if (knownTab) previousTab.current = knownTab;
@@ -32,7 +34,7 @@ export default function BottomNavigation() {
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.bar}>
       <View accessibilityRole="tablist" style={styles.tabs}>
-        {tabs.map(({ path, label }, index) => {
+        {visibleTabs.map(({ path, label }, index) => {
           const active = selected === path;
           const color = active ? '#242422' : '#595752';
           return (

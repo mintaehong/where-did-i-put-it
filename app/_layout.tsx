@@ -4,6 +4,7 @@ import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import BottomNavigation, { TabIcon } from '../src/BottomNavigation';
 import dismissKeyboardIfOpen from '../src/dismissKeyboardIfOpen';
+import { features } from '../src/features';
 import { tabSlideSide } from '../src/TabSlide';
 import { colors } from '../src/theme';
 
@@ -41,6 +42,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ title: '어디 뒀지?', headerShown: false }} />
         <Stack.Screen name="storage" options={{ title: '보관함' }} />
         <Stack.Screen name="ask" options={{
+          headerShown: features.ask,
           title: '엄마에게 물어보기',
           headerStyle: { backgroundColor: colors.surface },
           headerTintColor: '#242422',

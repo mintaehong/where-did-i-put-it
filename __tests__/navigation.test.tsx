@@ -5,6 +5,7 @@ import { Keyboard, Platform, StyleSheet } from 'react-native';
 
 import RootLayout from '../app/_layout';
 import AskScreen from '../app/ask';
+import { features } from '../src/features';
 import FavoritesScreen from '../app/favorites';
 import FolderScreen from '../app/folder/[id]';
 import HomeScreen from '../app/index';
@@ -130,6 +131,7 @@ let mockBedroomName = '안방';
 
 beforeEach(() => {
   mockBedroomName = '안방';
+  features.ask = false;
 });
 
 jest.mock('../src/db/folders', () => ({
@@ -460,7 +462,8 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
     'folder/[id]': FolderScreen, 'item/[id]': ItemScreen, 'item/new': NewItemScreen,
   });
 
-  expect(screen.getByRole('link', { name: '엄마에게 물어보기' })).toBeOnTheScreen();
+  expect(screen.queryByRole('link', { name: '엄마에게 물어보기' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: '물어보기' })).toBeNull();
   await fireEvent.press(await screen.findByRole('link', { name: '우리 집' }));
 
   expect(screen).toHavePathname('/storage');
@@ -927,7 +930,16 @@ test('안쪽 공간에서 검색하면 현재 공간을 기준으로 물건을 �
   expect(screen.queryByRole('link', { name: /손목시계/ })).toBeNull();
 });
 
-test('홈에서 대화 화면을 열고 여러 질문을 보낸 뒤 물건 상세를 연다', async () => {
+test('물어보기가 비활성화된 상태에서 이전 대화 화면 링크를 열면 홈으로 돌아간다', async () => {
+  await renderRouter({ _layout: RootLayout, index: HomeScreen, ask: AskScreen, storage: StorageScreen }, { initialUrl: '/ask' });
+  expect(await screen.findByRole('header', { name: '어디 뒀지?' })).toBeOnTheScreen();
+  expect(screen).toHavePathname('/');
+  expect(screen.queryByLabelText('질문 입력')).toBeNull();
+  expect(screen.queryByRole('tab', { name: '물어보기' })).toBeNull();
+});
+
+test('물어보기를 활성화하면 홈에서 대화를 열고 물건 상세로 이동할 수 있다', async () => {
+  features.ask = true;
   const item = {
     id: 'sticker', name: '스티커', photoPath: null, folderId: 'closet',
     path: [{ id: 'home', name: '우리 집' }, { id: 'closet', name: '옷장' }],

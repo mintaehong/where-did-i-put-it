@@ -8,6 +8,7 @@ import FolderCoverSheet from '../src/FolderCoverSheet';
 import ParcelMark from '../src/ParcelMark';
 import { listRootChildFolders, listRootFolders, renameFolder } from '../src/db/folders';
 import { listRecentItemsByLocation } from '../src/db/items';
+import { features } from '../src/features';
 import { itemPhotoUri } from '../src/itemPhotoFiles';
 import { placeIconForCover } from '../src/placeCovers';
 import StorageIconView from '../src/StorageIconView';
@@ -23,22 +24,24 @@ export default function HomeScreen() {
             <Image source={require('../assets/app-logo-header.png')} resizeMode="contain" style={styles.logo} />
             <Text accessibilityRole="header" style={styles.heading}>어디 뒀지?</Text>
           </View>
-          <Link href="/ask" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel="엄마에게 물어보기" style={styles.askEntry}>
-              <View style={styles.askLayout}>
-                <View style={styles.askIllustration} importantForAccessibility="no-hide-descendants">
-                  <Image source={require('../assets/mom-banner.png')} resizeMode="contain" style={styles.momImage} />
+          {features.ask && (
+            <Link href="/ask" asChild>
+              <Pressable accessibilityRole="link" accessibilityLabel="엄마에게 물어보기" style={styles.askEntry}>
+                <View style={styles.askLayout}>
+                  <View style={styles.askIllustration} importantForAccessibility="no-hide-descendants">
+                    <Image source={require('../assets/mom-banner.png')} resizeMode="contain" style={styles.momImage} />
+                  </View>
+                  <View style={styles.askCopy}>
+                    <Text style={styles.askMessage}>엄마에게 물어보기</Text>
+                    <Text style={styles.askSupport}>예: 여권 어디 있어?</Text>
+                  </View>
+                  <View style={styles.askButton}>
+                    <Text allowFontScaling={false} style={styles.askArrow}>→</Text>
+                  </View>
                 </View>
-                <View style={styles.askCopy}>
-                  <Text style={styles.askMessage}>엄마에게 물어보기</Text>
-                  <Text style={styles.askSupport}>예: 여권 어디 있어?</Text>
-                </View>
-                <View style={styles.askButton}>
-                  <Text allowFontScaling={false} style={styles.askArrow}>→</Text>
-                </View>
-              </View>
-            </Pressable>
-          </Link>
+              </Pressable>
+            </Link>
+          )}
           <HomePlaces />
         </ScrollView>
       </SafeAreaView>
