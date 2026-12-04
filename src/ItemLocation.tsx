@@ -42,7 +42,7 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
         <Text accessibilityRole="header" style={styles.label}>보관 위치</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={folderId ? '보관 위치 바꾸기' : '보관 위치 선택'}
+          accessibilityLabel={folderId ? '위치 이동' : '보관 위치 선택'}
           disabled={disabled}
           onPress={() => {
             Keyboard.dismiss();
@@ -50,7 +50,7 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
           }}
           style={({ pressed }) => [styles.changeLocation, (pressed || disabled) && styles.dimmed]}
         >
-          <Text style={styles.changeLabel}>{folderId ? '바꾸기' : '선택'}</Text>
+          <Text style={styles.changeLabel}>{folderId ? '위치 이동' : '선택'}</Text>
         </Pressable>
       </View>
       {locationHref ? (
