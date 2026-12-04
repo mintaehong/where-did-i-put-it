@@ -1,7 +1,10 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 
-export type PhotoStroke = { x: number; y: number }[];
+type PhotoPoint = { x: number; y: number };
+export type PhotoPenColor = 'red' | 'yellow' | 'black';
+export type ColoredPhotoStroke = { color: PhotoPenColor; points: PhotoPoint[] };
+export type PhotoStroke = PhotoPoint[] | ColoredPhotoStroke;
 export type SelectedPhoto = { uri: string; fileName?: string | null; mimeType?: string | null; marks?: PhotoStroke[] };
 
 function markupFile(file: File) {

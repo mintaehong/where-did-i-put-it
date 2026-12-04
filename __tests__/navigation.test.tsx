@@ -111,7 +111,7 @@ test('카메라 권한을 요청하고 촬영한 사진과 메모를 함께 저�
   expect(launchCameraAsync).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button', { name: '사진 찍기' }));
   expect(await screen.findByLabelText('선택한 사진')).toBeOnTheScreen();
-  await fireEvent.press(screen.getByRole('button', { name: '보관 위치 바꾸기' }));
+  await fireEvent.press(screen.getByRole('button', { name: '위치 이동' }));
   expect(await screen.findByRole('button', { name: '우리 집, 현재 보관 위치' })).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: '안방 하위 위치 펼치기' }));
   expect(screen.getByRole('button', { name: '옷장' })).toBeOnTheScreen();
@@ -696,23 +696,36 @@ test('사진 없는 물건의 상세에서 사진을 추가한다', async () => 
   await fireEvent(screen.getByTestId('photo-markup-frame'), 'layout', { nativeEvent: { layout: { width: 100, height: 100 } } });
   await fireEvent(screen.getByLabelText('그릴 사진'), 'load', { nativeEvent: { source: { width: 100, height: 100 } } });
   const surface = screen.getByTestId('photo-markup-surface');
+  expect(screen.getByRole('button', { name: '빨간색', selected: true })).toBeOnTheScreen();
   await fireEvent(surface, 'responderGrant', { nativeEvent: { locationX: 25, locationY: 25 } });
   await fireEvent(surface, 'responderMove', { nativeEvent: { locationX: 50, locationY: 50 } });
   await fireEvent(surface, 'responderRelease');
+  await fireEvent.press(screen.getByRole('button', { name: '노란색' }));
   await fireEvent(surface, 'responderGrant', { nativeEvent: { locationX: 75, locationY: 75 } });
   await fireEvent(surface, 'responderRelease');
+  await fireEvent.press(screen.getByRole('button', { name: '검은색' }));
+  expect(screen.getByRole('button', { name: '검은색', selected: true })).toBeOnTheScreen();
+  await fireEvent(surface, 'responderGrant', { nativeEvent: { locationX: 80, locationY: 80 } });
+  await fireEvent(surface, 'responderRelease');
   await fireEvent.press(screen.getByRole('button', { name: /되돌리기/ }));
+  await fireEvent(surface, 'responderGrant', { nativeEvent: { locationX: 90, locationY: 90 } });
+  await fireEvent(surface, 'responderRelease');
   await fireEvent.press(screen.getByRole('button', { name: '완료' }));
-  jest.mocked(readPhotoMarks).mockResolvedValueOnce([[{ x: 0.25, y: 0.25 }, { x: 0.5, y: 0.5 }]]);
+  const red = [{ x: 0.25, y: 0.25 }, { x: 0.5, y: 0.5 }];
+  const yellow = { color: 'yellow' as const, points: [{ x: 0.75, y: 0.75 }] };
+  const black = { color: 'black' as const, points: [{ x: 0.9, y: 0.9 }] };
+  jest.mocked(readPhotoMarks).mockResolvedValueOnce([red, yellow, black]);
   await fireEvent.press(screen.getByRole('button', { name: '사진 저장' }));
   expect(attachItemPhoto).toHaveBeenCalledWith('passport', {
-    ...asset, marks: [[{ x: 0.25, y: 0.25 }, { x: 0.5, y: 0.5 }]],
+    ...asset, marks: [{ color: 'red', points: red }, yellow, black],
   });
   expect(await screen.findByLabelText('여권 사진')).toHaveProp('source', { uri: 'file:///documents/images/passport.jpg' });
   expect(screen.queryByRole('button', { name: '사진 저장' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '그리기' }));
   await fireEvent(screen.getByLabelText('그릴 사진'), 'load', { nativeEvent: { source: { width: 100, height: 100 } } });
   expect(screen.getByRole('button', { name: /되돌리기/ })).toBeEnabled();
+  await fireEvent.press(screen.getByRole('button', { name: /되돌리기/ }));
+  await fireEvent.press(screen.getByRole('button', { name: /되돌리기/ }));
   await fireEvent.press(screen.getByRole('button', { name: /되돌리기/ }));
   await fireEvent.press(screen.getByRole('button', { name: '완료' }));
   expect(savePhotoMarks).not.toHaveBeenCalled();
@@ -841,7 +854,7 @@ test('물건을 다른 보관 위치로 옮기면 경로와 양쪽 목록이 갱
 
   await fireEvent.press(await screen.findByRole('link', { name: '우리 집' }));
   await fireEvent.press(await screen.findByRole('link', { name: '시계' }));
-  await fireEvent.press(await screen.findByRole('button', { name: '보관 위치 바꾸기' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '위치 이동' }));
   expect(screen.getByRole('button', { name: '여기로 옮기기' })).toBeDisabled();
   expect(await screen.findByRole('button', { name: '안방' })).toBeOnTheScreen();
   await fireEvent.press(await screen.findByRole('button', { name: '회사' }));
@@ -1047,6 +1060,38 @@ test.each([
   }
 });
 
+test('보관 위치를 삭제한 뒤 돌아온 물건 상세에서 삭제된 물건을 표시하지 않는다', async () => {
+  const item = {
+    id: 'closet-watch', name: '손목시계', photoPath: null, note: null, folderId: 'closet',
+    path: [{ id: 'home', name: '우리 집' }, { id: 'bedroom', name: '안방' }, { id: 'closet', name: '옷장' }],
+  };
+  const contents = { folderCount: 0, itemCount: 1 };
+  jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
+  jest.mocked(searchItems).mockResolvedValueOnce([item]);
+  jest.mocked(getItemDetails).mockResolvedValueOnce(item).mockResolvedValueOnce(null);
+  jest.mocked(deleteChildFolder).mockResolvedValueOnce({ status: 'confirm', contents }).mockResolvedValueOnce({ status: 'deleted' });
+  await renderRouter({
+    _layout: RootLayout, index: HomeScreen, storage: StorageScreen, ask: AskScreen,
+    'folder/[id]': FolderScreen, 'item/[id]': ItemScreen, 'item/new': NewItemScreen,
+  }, { initialUrl: '/storage' });
+
+  await fireEvent.changeText(await screen.findByLabelText('우리 집에서 물건 찾기'), item.name);
+  await fireEvent.press(await screen.findByRole('link', { name: /손목시계/ }));
+  expect(screen).toHavePathname('/item/closet-watch');
+  await fireEvent.press(await screen.findByRole('link', { name: /위치 열기/ }));
+  expect(screen).toHavePathname('/folder/closet');
+  await fireEvent.press(await screen.findByRole('button', { name: '위치 삭제' }));
+  await fireEvent.press(screen.getByRole('button', { name: '위치 삭제 확인' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '모두 삭제' }));
+  expect(deleteChildFolder).toHaveBeenLastCalledWith('closet', contents);
+  expect(screen).toHavePathname('/folder/bedroom');
+
+  await act(() => router.back());
+  expect(screen).toHavePathname('/item/closet-watch');
+  expect(await screen.findByText('물건을 찾을 수 없어요.')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: '손목시계 이름 변경' })).toBeNull();
+});
+
 test('목록에서 물건 상세를 열어 사진과 전체 보관 위치를 확인한다', async () => {
   const item = { id: 'watch', name: '시계', photoPath: 'images/watch.jpg' };
   jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
@@ -1210,6 +1255,7 @@ test('선택한 보관 장소는 내용 삭제를 확인한 뒤 삭제하고 홈
 });
 
 test('내용이 남은 위치는 취소할 수 있고 두 번째 확인 뒤 함께 삭제된다', async () => {
+  jest.mocked(deleteChildFolder).mockClear();
   jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
   const contents = { folderCount: 2, itemCount: 5 };
   jest.mocked(deleteChildFolder)

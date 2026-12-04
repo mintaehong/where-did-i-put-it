@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { deleteItem, getItemDetails, renameItem, setItemFavorite } from '../../src/db/items';
@@ -40,14 +40,18 @@ function ItemDetails({ id }: { id: string }) {
   const router = useRouter();
   const navigation = useNavigation();
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
     getItemDetails(id).then(
-      (details) => { if (active) setItem(details); },
+      (details) => {
+        if (!active) return;
+        setItem(details);
+        setLoadError(false);
+      },
       () => { if (active) setLoadError(true); },
     );
     return () => { active = false; };
-  }, [id]);
+  }, [id]));
 
   useEffect(() => {
     if (gallerySize.current.width === pageWidth && gallerySize.current.count === galleryCount) return;
