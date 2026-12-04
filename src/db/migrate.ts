@@ -4,8 +4,8 @@ export async function migrateDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA foreign_keys = ON');
   await db.withTransactionAsync(async () => {
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (version?.user_version === 10) return;
-    if (!version || ![0, 1, 2, 3, 4, 5, 6, 7, 8, 9].includes(version.user_version)) {
+    if (version?.user_version === 11) return;
+    if (!version || ![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(version.user_version)) {
       throw new Error('지원하지 않는 보관함 데이터베이스 버전입니다.');
     }
 
@@ -48,7 +48,17 @@ export async function migrateDatabase(db: SQLiteDatabase) {
       ALTER TABLE folders ADD COLUMN layout_width REAL CHECK (layout_width > 0);
       ALTER TABLE folders ADD COLUMN layout_height REAL CHECK (layout_height > 0);
     `);
-    await db.execAsync('ALTER TABLE folders ADD COLUMN layout_outline TEXT; PRAGMA user_version = 10;');
+    if (version.user_version < 10) await db.execAsync('ALTER TABLE folders ADD COLUMN layout_outline TEXT;');
+    await db.execAsync(`
+      ALTER TABLE folders ADD COLUMN floor_number INTEGER NOT NULL DEFAULT 1 CHECK (floor_number >= 1);
+      CREATE TABLE folder_floors (
+        parent_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+        floor_number INTEGER NOT NULL CHECK (floor_number > 1),
+        layout_outline TEXT,
+        PRIMARY KEY (parent_id, floor_number)
+      );
+      PRAGMA user_version = 11;
+    `);
   });
 }
 

@@ -14,7 +14,7 @@ import RecentScreen from '../app/recent';
 import NewPlaceScreen from '../app/place/new';
 import StorageScreen from '../app/storage';
 import { readPhotoMarks, savePhotoMarks } from '../src/itemPhotoFiles';
-import { createChildFolder, createRootFolder, deleteChildFolder, deleteRootFolder, listChildFolders, listRootChildFolders, listRootFolders, renameFolder, saveFolderLayout, updateFolderCover } from '../src/db/folders';
+import { createChildFolder, createRootFolder, deleteChildFolder, deleteRootFolder, listChildFolders, listFolderFloors, listRootChildFolders, listRootFolders, renameFolder, saveFolderLayouts, updateFolderCover } from '../src/db/folders';
 import { askForItems, attachItemPhoto, createItem, createItems, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
@@ -141,12 +141,13 @@ jest.mock('../src/db/folders', () => ({
     { id: 'office', name: '회사', parentId: null },
   ]),
   listRootChildFolders: jest.fn(async () => []),
+  listFolderFloors: jest.fn(async () => [{ number: 1, outline: null }]),
   createChildFolder: jest.fn(),
   updateFolderCover: jest.fn(),
   createRootFolder: jest.fn(),
   deleteChildFolder: jest.fn(),
   deleteRootFolder: jest.fn(),
-  saveFolderLayout: jest.fn(),
+  saveFolderLayouts: jest.fn(),
   renameFolder: jest.fn(async (_id: string, name: string) => { mockBedroomName = name; }),
   listChildFolders: jest.fn(async (id: string) => id === 'home' ? [{ id: 'bedroom', name: mockBedroomName }] : []),
   getFolderPath: async (id: string) => {
@@ -205,6 +206,253 @@ test('선택한 장소에 하위 폴더를 사진과 함께 저장하고 목록�
   expect(within(closetRow).getByText('외 1개')).toBeOnTheScreen();
 });
 
+test('크기가 다른 층의 배치도를 전환해도 미리보기 높이와 배율이 유지된다', async () => {
+  jest.mocked(listRootFolders).mockResolvedValueOnce([{ id: 'home', name: '우리 집' }]);
+  jest.mocked(listChildFolders).mockResolvedValueOnce([
+    { id: 'bedroom', name: '안방' }, { id: 'study', name: '서재', floorNumber: 2 },
+  ]);
+  const outline = (width: number, height: number) => JSON.stringify({ width, height, cutWidth: 0, cutHeight: 0 });
+  jest.mocked(listFolderFloors).mockResolvedValueOnce([
+    { number: 1, outline: outline(220, 180) }, { number: 2, outline: outline(520, 680) },
+  ]);
+  await renderRouter({ storage: StorageScreen }, { initialUrl: '/storage' });
+  await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 2' }));
+  const frame = screen.getByTestId('layout-preview-frame');
+  await fireEvent(frame, 'layout', { nativeEvent: { layout: { width: 260 } } });
+  const firstHeight = StyleSheet.flatten(frame.props.style).height;
+  const firstBoard = StyleSheet.flatten(screen.getByTestId('layout-preview-board').props.style);
+  expect(firstBoard.width).toBe(220);
+  expect(screen.getByRole('link', { name: '안방' })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '2층' }));
+  const secondBoard = StyleSheet.flatten(screen.getByTestId('layout-preview-board').props.style);
+  expect(secondBoard.width).toBe(520);
+  expect(secondBoard.transform).toEqual(firstBoard.transform);
+  expect(StyleSheet.flatten(frame.props.style).height).toBe(firstHeight);
+  expect(screen.getByRole('link', { name: '서재' })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '배치도 확대' }));
+  const zoomedBoard = StyleSheet.flatten(screen.getByTestId('layout-preview-board').props.style);
+  expect(zoomedBoard.transform[0].scale).toBeCloseTo(secondBoard.transform[0].scale * 1.5);
+  expect(StyleSheet.flatten(frame.props.style).height).toBe(firstHeight);
+  expect(screen.getByTestId('layout-preview-horizontal-scroll')).toHaveProp('scrollEnabled', true);
+  expect(screen.getByTestId('layout-preview-vertical-scroll')).toHaveProp('scrollEnabled', true);
+  await fireEvent.press(screen.getByRole('button', { name: '1층' }));
+  expect(StyleSheet.flatten(screen.getByTestId('layout-preview-board').props.style).transform).toEqual(zoomedBoard.transform);
+  await fireEvent.press(screen.getByRole('button', { name: '배치도 축소' }));
+  expect(screen.queryByTestId('layout-preview-horizontal-scroll')).toBeNull();
+  expect(StyleSheet.flatten(screen.getByTestId('layout-preview-board').props.style).transform).toEqual(firstBoard.transform);
+});
+
+test('배치 편집에서 층을 추가하고 여러 층의 편집을 함께 저장한다', async () => {
+  jest.mocked(listRootFolders).mockResolvedValueOnce([{ id: 'home', name: '우리 집' }]);
+  jest.mocked(listFolderFloors).mockResolvedValueOnce([{ number: 1, outline: null }]);
+  jest.mocked(saveFolderLayouts).mockClear();
+  jest.mocked(saveFolderLayouts).mockResolvedValueOnce(undefined);
+  await renderRouter({ storage: StorageScreen }, { initialUrl: '/storage' });
+
+  await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 1' }));
+  expect(screen.getByRole('link', { name: '안방' })).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: '층 추가' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+  const width = () => Number(StyleSheet.flatten(screen.getByTestId('layout-edit-board').props.style).width);
+  const widen = () => fireEvent(screen.getByLabelText('오른쪽 벽'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  await widen();
+  const firstWidth = width();
+  await fireEvent.press(screen.getByRole('button', { name: '층 추가' }));
+  expect(await screen.findByRole('button', { name: '2층', selected: true })).toBeOnTheScreen();
+  expect(screen.getAllByRole('button', { name: /^[12]층$/ }).map((button) => button.props.accessibilityLabel))
+    .toEqual(['2층', '1층']);
+  expect(screen.queryByLabelText('안방')).toBeNull();
+  await widen();
+  await widen();
+  const secondWidth = width();
+  await fireEvent.press(screen.getByRole('button', { name: '1층' }));
+  expect(width()).toBe(firstWidth);
+  expect(screen.getByLabelText('안방')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '2층' }));
+  expect(width()).toBe(secondWidth);
+  expect(saveFolderLayouts).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+  expect(saveFolderLayouts).toHaveBeenLastCalledWith('home', [
+    expect.objectContaining({ floorNumber: 1, outline: expect.objectContaining({ width: firstWidth }) }),
+    expect.objectContaining({ floorNumber: 2, positions: [], outline: expect.objectContaining({ width: secondWidth }) }),
+  ], [2], [], []);
+  await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+  await fireEvent.press(screen.getByRole('button', { name: '층 추가' }));
+  expect(screen.getByRole('button', { name: '3층', selected: true })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+  expect(screen.queryByRole('button', { name: '3층' })).toBeNull();
+  expect(saveFolderLayouts).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole('button', { name: '1층' }));
+  expect(screen.getByRole('link', { name: '안방' })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '2층' }));
+  await fireEvent.press(screen.getByRole('button', { name: '공간 추가' }));
+  expect(await screen.findByText('2층에 추가')).toBeOnTheScreen();
+});
+
+test('선택한 공간을 다른 층으로 옮겨도 완료 전에는 저장하지 않는다', async () => {
+  jest.mocked(listRootFolders).mockResolvedValueOnce([{ id: 'home', name: '우리 집' }]);
+  jest.mocked(listFolderFloors).mockResolvedValueOnce([{ number: 1, outline: null }, { number: 2, outline: null }]);
+  jest.mocked(saveFolderLayouts).mockClear();
+  await renderRouter({ storage: StorageScreen }, { initialUrl: '/storage' });
+  await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 1' }));
+
+  async function moveBedroom() {
+    await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+    expect(screen.getByText('옮길 층 · 안방')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: '2층으로 이동' }));
+    expect(screen.getByRole('button', { name: '2층', selected: true })).toBeOnTheScreen();
+    expect(screen.getByLabelText('안방')).toHaveProp('accessibilityState', { selected: true });
+    expect(saveFolderLayouts).not.toHaveBeenCalled();
+  }
+
+  await moveBedroom();
+  await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+  expect(screen.getByRole('button', { name: '1층', selected: true })).toBeOnTheScreen();
+  expect(screen.getByRole('link', { name: '안방' })).toBeOnTheScreen();
+  await moveBedroom();
+  await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+  expect(saveFolderLayouts).toHaveBeenCalledWith('home', [
+    expect.objectContaining({ floorNumber: 1, positions: [] }),
+    expect.objectContaining({ floorNumber: 2, positions: [expect.objectContaining({ id: 'bedroom' })] }),
+  ], [], [{ id: 'bedroom', fromFloor: 1, toFloor: 2 }], []);
+  expect(screen.getByRole('link', { name: '안방' })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '1층' }));
+  expect(screen.queryByRole('link', { name: '안방' })).toBeNull();
+});
+
+test('층 삭제를 완료하면 위층의 공간과 배치도를 유지한 채 번호를 다시 매긴다', async () => {
+  jest.mocked(listRootFolders).mockResolvedValueOnce([{ id: 'home', name: '우리 집' }]);
+  jest.mocked(listChildFolders).mockResolvedValueOnce([
+    { id: 'bedroom', name: '안방', floorNumber: 2 }, { id: 'study', name: '서재', floorNumber: 3 },
+  ]);
+  jest.mocked(listFolderFloors).mockResolvedValueOnce([1, 2, 3, 4].map((number) => ({
+    number, outline: number === 3 ? JSON.stringify({ width: 380, height: 240, cutWidth: 0, cutHeight: 0 }) : null,
+  })));
+  jest.mocked(saveFolderLayouts).mockClear();
+  jest.mocked(saveFolderLayouts).mockResolvedValueOnce(new Map([[3, 2], [4, 3]]));
+  await renderRouter({ storage: StorageScreen }, { initialUrl: '/storage' });
+  await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 2' }));
+
+  await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+  expect(screen.queryByRole('button', { name: '1층 삭제' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '4층' }));
+  await fireEvent.press(screen.getByRole('button', { name: '4층 삭제' }));
+  expect(screen.getByRole('header', { name: '4층을 삭제할까요?' })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
+  expect(screen.queryByRole('button', { name: '4층' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+  expect(screen.getByRole('button', { name: '4층' })).toBeOnTheScreen();
+  expect(saveFolderLayouts).not.toHaveBeenCalled();
+
+  await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+  await fireEvent.press(screen.getByRole('button', { name: '2층' }));
+  await fireEvent.press(screen.getByRole('button', { name: '2층 삭제' }));
+  expect(screen.getByRole('header', { name: '2층의 공간도 모두 삭제할까요?' })).toBeOnTheScreen();
+  expect(screen.getByText(/하위 공간, 물건, 사진이 함께 삭제/)).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: '완료' })).toBeNull();
+  expect(saveFolderLayouts).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+  expect(screen.getByRole('button', { name: '2층', selected: true })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: '2층 삭제' }));
+  await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
+  expect(screen.queryByRole('button', { name: '4층' })).toBeNull();
+  expect(saveFolderLayouts).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: '2층' }));
+  expect(screen.getByLabelText('서재')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: '2층 삭제' })).toBeOnTheScreen();
+  expect(StyleSheet.flatten(screen.getByTestId('layout-edit-board').props.style).width).toBe(380);
+  await fireEvent.press(screen.getByRole('button', { name: '완료' }));
+  expect(saveFolderLayouts).toHaveBeenCalledWith('home', [], [], [], [{ floorNumber: 2, folderIds: ['bedroom'] }]);
+  expect(screen.getByRole('tab', { name: '안쪽 공간 1' })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: '2층', selected: true })).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: '4층' })).toBeNull();
+  expect(screen.getByRole('link', { name: '서재' })).toBeOnTheScreen();
+  expect(StyleSheet.flatten(screen.getByTestId('layout-preview-board').props.style).width).toBe(380);
+});
+
+test('축소 상태에서도 오른쪽과 아래쪽 벽 손잡이 양쪽을 누를 수 있는 여백이 있다', async () => {
+  jest.mocked(listRootFolders).mockResolvedValueOnce([{ id: 'home', name: '우리 집' }]);
+  jest.mocked(listChildFolders).mockResolvedValueOnce([]);
+  jest.mocked(listFolderFloors).mockResolvedValueOnce([{ number: 1, outline: JSON.stringify({ width: 320, height: 220, cutWidth: 0, cutHeight: 0 }) }]);
+  await renderRouter({ storage: StorageScreen }, { initialUrl: '/storage' });
+  await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 0' }));
+  await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+  await fireEvent.press(screen.getByRole('button', { name: '배치도 축소' }));
+  const board = screen.getByTestId('layout-edit-board');
+  const frame = screen.getByTestId('layout-edit-touch-frame');
+  const right = within(frame).getByLabelText('오른쪽 벽');
+  const bottom = within(frame).getByLabelText('아래 벽');
+  expect(within(board).queryByLabelText('오른쪽 벽')).toBeNull();
+  expect(within(board).queryByLabelText('아래 벽')).toBeNull();
+
+  for (const { grip, position, size, delta } of [
+    { grip: right, position: 'left', size: 'width', delta: { pageX: 120, pageY: 100 } },
+    { grip: bottom, position: 'top', size: 'height', delta: { pageX: 100, pageY: 120 } },
+  ] as const) {
+    const boardStyle = StyleSheet.flatten(board.props.style);
+    const frameStyle = StyleSheet.flatten(frame.props.style);
+    const hit = StyleSheet.flatten(grip.props.style);
+    const edge = boardStyle[position] + boardStyle[size] * boardStyle.transform[0].scale;
+    expect(hit[position] + hit[size] / 2).toBeCloseTo(edge);
+    expect(hit[position] + hit[size]).toBeGreaterThan(edge);
+    expect(hit[position] + hit[size]).toBeLessThanOrEqual(frameStyle[size] + 0.01);
+    await fireEvent(grip, 'responderGrant', { nativeEvent: { pageX: 100, pageY: 100 } });
+    expect(grip).toHaveProp('accessibilityState', { selected: true });
+    await fireEvent(grip, 'responderRelease', { nativeEvent: delta });
+    expect(StyleSheet.flatten(board.props.style)[size]).toBeGreaterThan(boardStyle[size]);
+  }
+});
+
+test('왼쪽 벽을 반복해서 끌면 가이드만 움직이고 손을 뗄 때 배치가 바뀐다', async () => {
+  jest.mocked(listRootFolders).mockResolvedValueOnce([{ id: 'home', name: '우리 집' }]);
+  jest.mocked(listChildFolders).mockResolvedValueOnce([{ id: 'bedroom', name: '안방', layoutX: 0.5, layoutWidth: 100 }]);
+  jest.mocked(listFolderFloors).mockResolvedValueOnce([{ number: 1, outline: JSON.stringify({ width: 320, height: 220, cutWidth: 0, cutHeight: 0 }) }]);
+  await renderRouter({ storage: StorageScreen }, { initialUrl: '/storage' });
+  await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 1' }));
+  await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
+  const wall = screen.getByLabelText('왼쪽 벽');
+  const board = screen.getByTestId('layout-edit-board');
+  const point = (pageX: number) => ({ nativeEvent: { pageX, pageY: 100 } });
+  const boardStyle = () => StyleSheet.flatten(board.props.style);
+  const guideLeft = () => StyleSheet.flatten(screen.getByTestId('layout-outline-guide-line').props.style).left;
+  const tileScreenX = () => boardStyle().left +
+    StyleSheet.flatten(screen.getByLabelText('안방').parent?.props.style).left * boardStyle().transform[0].scale;
+  let frame: ((time: number) => void) | undefined;
+  const animation = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => { frame = callback; return 1; });
+  try {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const delta = attempt % 2 === 0 ? -12 : 12;
+      const before = tileScreenX();
+      const width = boardStyle().width;
+      const grip = StyleSheet.flatten(wall.props.style);
+      await fireEvent(wall, 'responderGrant', point(100));
+      const guideStart = guideLeft();
+      await fireEvent(wall, 'responderMove', point(100 + delta / 2));
+      await act(() => { frame?.(16); });
+      expect((guideLeft() - guideStart) * delta).toBeGreaterThan(0);
+      expect(boardStyle().width).toBe(width);
+      expect(StyleSheet.flatten(wall.props.style)).toEqual(grip);
+      expect(tileScreenX()).toBeCloseTo(before);
+      await fireEvent(wall, 'responderMove', point(100 + delta / 3));
+      await fireEvent(wall, 'responderRelease', point(100 + delta));
+      const finalWidth = boardStyle().width;
+      expect((finalWidth - width) * delta).toBeLessThan(0);
+      expect(screen.queryByTestId('layout-outline-guide-line')).toBeNull();
+      await act(() => { frame?.(32); });
+      expect(boardStyle().width).toBe(finalWidth);
+      expect(screen.queryByTestId('layout-outline-guide-line')).toBeNull();
+    }
+  } finally {
+    animation.mockRestore();
+  }
+  const beforeCancel = boardStyle().width;
+  await fireEvent(wall, 'responderGrant', point(100));
+  expect(screen.getByTestId('layout-outline-guide-line')).toBeOnTheScreen();
+  await fireEvent(wall, 'responderTerminate');
+  expect(boardStyle().width).toBe(beforeCancel);
+  expect(screen.queryByTestId('layout-outline-guide-line')).toBeNull();
+});
+
 test('보관함에서 우리 집을 거치지 않고 안방을 연다', async () => {
   jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
   await renderRouter({
@@ -226,7 +474,7 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   await fireEvent.press(screen.getByRole('button', { name: '보관 공간 배치도 보기' }));
   expect(screen.getByRole('button', { name: '보관 공간 배치도 보기', selected: true })).toBeOnTheScreen();
   expect(screen.queryByRole('header', { name: '배치도' })).toBeNull();
-  jest.mocked(saveFolderLayout).mockResolvedValueOnce(undefined);
+  jest.mocked(saveFolderLayouts).mockResolvedValueOnce(undefined);
   await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
   expect(screen.getByRole('header', { name: '배치 편집' })).toBeOnTheScreen();
   await fireEvent(screen.getByLabelText('안방'), 'accessibilityAction', { nativeEvent: { actionName: 'down' } });
@@ -234,7 +482,9 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   expect(screen.getByText(/^\d+ × 96$/)).toBeOnTheScreen();
   expect(screen.queryByLabelText('높이')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '완료' }));
-  expect(saveFolderLayout).toHaveBeenCalledWith('home', [{ id: 'bedroom', x: expect.closeTo(0.05), y: 16, width: expect.any(Number), height: 96 }]);
+  expect(saveFolderLayouts).toHaveBeenCalledWith('home', [expect.objectContaining({
+    floorNumber: 1, positions: [{ id: 'bedroom', x: expect.closeTo(0.05), y: 16, width: expect.any(Number), height: 96 }],
+  })], [], [], []);
   expect(screen.queryByRole('header', { name: '배치 편집' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
   expect(screen.getByText(/^\d+ × 96$/)).toBeOnTheScreen();
@@ -266,6 +516,7 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   expect(Number(StyleSheet.flatten(board.props.style).width)).toBe(startWidth);
   const point = (pageX: number) => ({ nativeEvent: { pageX, pageY: 100 } });
   await fireEvent(wall, 'responderGrant', point(100));
+  const rightGuideStart = StyleSheet.flatten(screen.getByTestId('layout-outline-guide-line').props.style).left;
   expect(wall).toHaveProp('accessibilityState', { selected: true });
   let frame: ((time: number) => void) | undefined;
   const animation = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementationOnce((callback) => {
@@ -279,7 +530,8 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   } finally {
     animation.mockRestore();
   }
-  expect(Number(StyleSheet.flatten(board.props.style).width)).toBeGreaterThan(startWidth);
+  expect(StyleSheet.flatten(screen.getByTestId('layout-outline-guide-line').props.style).left).toBeGreaterThan(rightGuideStart);
+  expect(Number(StyleSheet.flatten(board.props.style).width)).toBe(startWidth);
   await fireEvent(wall, 'responderRelease', point(100));
   expect(Number(StyleSheet.flatten(board.props.style).width)).toBeCloseTo(startWidth);
   expect(wall).toHaveProp('accessibilityState', { selected: true });
@@ -299,10 +551,12 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
   await fireEvent(wall, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
   expect(Number(StyleSheet.flatten(board.props.style).width)).toBeCloseTo(widthBeforeShrink - 20);
   await fireEvent.press(screen.getByRole('button', { name: '완료' }));
-  expect(saveFolderLayout).toHaveBeenLastCalledWith('home', [expect.objectContaining({ id: 'bedroom', y: 0, height: 96 })], {
-    width: expect.any(Number), height: expect.any(Number), cutWidth: 0, cutHeight: 0,
-    cuts: { topRight: { width: 20, height: 40 } },
-  });
+  expect(saveFolderLayouts).toHaveBeenLastCalledWith('home', [{
+    floorNumber: 1, positions: [expect.objectContaining({ id: 'bedroom', y: 0, height: 96 })], outline: {
+      width: expect.any(Number), height: expect.any(Number), cutWidth: 0, cutHeight: 0,
+      cuts: { topRight: { width: 20, height: 40 } },
+    },
+  }], [], [], []);
   await fireEvent.press(await screen.findByRole('link', { name: '안방' }));
   expect(screen).toHavePathname('/folder/bedroom');
   const title = await screen.findByRole('button', { name: '안방 이름 변경' });

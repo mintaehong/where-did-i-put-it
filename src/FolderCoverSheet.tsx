@@ -18,7 +18,7 @@ type FolderPath = Awaited<ReturnType<typeof getFolderPath>>;
 type SheetProps = {
   onClose: () => void;
 } & (
-  | { parentId: string; onSaved: () => void }
+  | { parentId: string; floorNumber?: number; onSaved: () => void }
   | { folderId: string; coverPath?: string | null; root?: boolean; onSaved: (coverPath: string) => void }
 );
 
@@ -71,13 +71,15 @@ export default function FolderCoverSheet(props: SheetProps) {
       if ('folderId' in props) {
         coverPath = await updateFolderCover(props.folderId, cover, root ? 'root' : 'child');
       } else if (parent) {
-        if ('photo' in cover) {
-          await createChildFolder(parent.id, trimmed, cover);
-        } else {
+        let folderCover: FolderCover;
+        if ('photo' in cover) folderCover = cover;
+        else {
           const icon = storageIcons.find(({ id }) => id === cover.icon);
           if (!icon) throw new Error('보관 공간 아이콘을 찾을 수 없어요.');
-          await createChildFolder(parent.id, trimmed, { icon: icon.id });
+          folderCover = { icon: icon.id };
         }
+        if (props.floorNumber && props.floorNumber !== 1) await createChildFolder(parent.id, trimmed, folderCover, props.floorNumber);
+        else await createChildFolder(parent.id, trimmed, folderCover);
       }
     } catch {
       pending.current = false;
@@ -138,6 +140,9 @@ export default function FolderCoverSheet(props: SheetProps) {
               </Pressable>
             </View>
             <ScrollView style={styles.body} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="never">
+              {'parentId' in props && props.floorNumber !== undefined && (
+                <Text style={styles.coverLabel}>{props.floorNumber}층에 추가</Text>
+              )}
               {!editing && path === undefined ? (
                 <ActivityIndicator accessibilityLabel="상위 위치 불러오는 중" />
               ) : !editing && !path?.length ? (

@@ -2,10 +2,11 @@ import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Button, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { listChildFolders } from './db/folders';
+import { listChildFolders, listFolderFloors, type FolderFloor } from './db/folders';
 import { CollectionAddButton, CollectionViewToggle } from './FolderCollectionControls';
 import FolderThumbnail from './FolderThumbnail';
 import FolderCoverSheet from './FolderCoverSheet';
+import LayoutFloorPicker from './LayoutFloorPicker';
 import SpaceLayout from './SpaceLayout';
 import { colors, screenStyles } from './theme';
 
@@ -16,7 +17,7 @@ const viewOptions = [
 
 type FolderList =
   | { status: 'loading' | 'error' }
-  | { status: 'ready'; folders: Awaited<ReturnType<typeof listChildFolders>> };
+  | { status: 'ready'; folders: Awaited<ReturnType<typeof listChildFolders>>; floors: FolderFloor[] };
 
 export default function ChildFolders({ parentId, onCountChange }: { parentId: string; onCountChange: (count?: number) => void }) {
   const [result, setResult] = useState<FolderList>({ status: 'loading' });
@@ -25,13 +26,14 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
   const [showHelp, setShowHelp] = useState(false);
   const [view, setView] = useState<'layout' | 'list'>('layout');
   const [editingLayout, setEditingLayout] = useState(false);
+  const [floorNumber, setFloorNumber] = useState(1);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    listChildFolders(parentId).then(
-      (folders) => {
+    Promise.all([listChildFolders(parentId), listFolderFloors(parentId)]).then(
+      ([folders, floors]) => {
         if (active) {
-          setResult({ status: 'ready', folders });
+          setResult({ status: 'ready', folders, floors });
           onCountChange(folders.length);
         }
       },
@@ -61,7 +63,9 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
       </>
     );
   }
-  const folders = result.status === 'ready' ? result.folders : [];
+  if (result.status !== 'ready') return null;
+  const { folders, floors } = result;
+  const floor = floors.find(({ number }) => number === floorNumber) ?? floors[0] ?? { number: 1, outline: null };
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
@@ -77,11 +81,9 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
             <Text style={styles.helpIcon}>?</Text>
           </Pressable>
         </View>
-        {folders.length > 0 && (
-          <View style={styles.sectionControls}>
-            <CollectionViewToggle options={viewOptions} value={view} onChange={setView} />
-          </View>
-        )}
+        <View style={styles.sectionControls}>
+          <CollectionViewToggle options={viewOptions} value={view} onChange={setView} />
+        </View>
       </View>
       <Modal visible={showHelp} transparent animationType="fade" onRequestClose={() => setShowHelp(false)}>
         <View style={styles.helpOverlay}>
@@ -118,24 +120,43 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
       {folders.length === 0 && (
         <Text style={screenStyles.body}>아직 이곳에 등록된 보관 장소가 없어요.</Text>
       )}
-      {folders.length > 0 && view === 'layout' && (
-        <View style={styles.layoutGroup}>
-          <SpaceLayout folders={folders} parentId={parentId} editing={editingLayout} onClose={() => setEditingLayout(false)} onSaved={(positions, outline) => {
-            const byId = new Map(positions.map((position) => [position.id, position]));
-            setResult((current) => current.status === 'ready' ? {
-              status: 'ready',
-              folders: current.folders.map((folder) => {
-                const position = byId.get(folder.id);
-                return position ? {
-                  ...folder, layoutX: position.x, layoutY: position.y, layoutWidth: position.width, layoutHeight: position.height,
-                  parentOutline: outline ? JSON.stringify(outline) : folder.parentOutline,
-                } : folder;
-              }),
-            } : current);
-          }} />
-          <Pressable accessibilityRole="button" onPress={() => setEditingLayout(true)} style={styles.editTrigger}>
-            <Text style={styles.editLabel}>배치 편집</Text>
-          </Pressable>
+      {view === 'layout' && (
+        <View style={styles.layoutRow}>
+          <View accessibilityElementsHidden={editingLayout} importantForAccessibility={editingLayout ? 'no-hide-descendants' : 'auto'}>
+            <LayoutFloorPicker floors={floors.length ? floors.map(({ number }) => number) : [1]} selected={floor.number} onSelect={setFloorNumber} />
+          </View>
+          <View style={styles.plan}>
+            <SpaceLayout folders={folders} floors={floors} parentId={parentId} previewFloor={floor.number}
+              editing={editingLayout} onClose={() => setEditingLayout(false)} onSaved={(layouts, additions, selected, deletions, renumbered) => {
+                const byId = new Map(layouts.flatMap(({ floorNumber, positions }) =>
+                  positions.map((position) => [position.id, { ...position, floorNumber }] as const)));
+                const outlines = new Map(layouts.filter(({ outline }) => outline).map(({ floorNumber, outline }) => [floorNumber, JSON.stringify(outline)]));
+                const removedFloors = new Set(deletions.map(({ floorNumber }) => floorNumber));
+                const removedFolders = new Set(deletions.flatMap(({ folderIds }) => folderIds));
+                setResult((current) => current.status === 'ready' ? {
+                  ...current,
+                  floors: [...current.floors, ...additions.map((number) => ({ number, outline: null }))]
+                    .filter(({ number }) => !removedFloors.has(number))
+                    .map(({ number, outline }) => ({ number: renumbered?.get(number) ?? number, outline: outlines.get(number) ?? outline })),
+                  folders: current.folders.filter(({ id }) => !removedFolders.has(id)).map((folder) => {
+                    const position = byId.get(folder.id);
+                    const previousFloor = position?.floorNumber ?? folder.floorNumber ?? 1;
+                    const floorNumber = renumbered?.get(previousFloor) ?? previousFloor;
+                    return position ? {
+                      ...folder, floorNumber,
+                      layoutX: position.x, layoutY: position.y, layoutWidth: position.width, layoutHeight: position.height,
+                    } : floorNumber === previousFloor ? folder : { ...folder, floorNumber };
+                  }),
+                } : current);
+                if (removedFolders.size) onCountChange(folders.length - removedFolders.size);
+                setFloorNumber(renumbered?.get(selected) ?? selected);
+              }} />
+            {!editingLayout && (
+              <Pressable accessibilityRole="button" onPress={() => setEditingLayout(true)} style={styles.editTrigger}>
+                <Text style={styles.editLabel}>배치 편집</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       )}
       {folders.length > 0 && view === 'list' && <View style={styles.folderList}>{folders.map((folder, index) => {
@@ -162,7 +183,7 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
               <View style={[styles.folder, index > 0 && styles.rowBorder]}>
                 <FolderThumbnail name={folder.name} coverPath={folder.coverPath} />
                 <View style={styles.folderText}>
-                  <Text style={styles.folderName}>{folder.name}</Text>
+                  <Text style={styles.folderName}>{folder.name}{floors.length > 1 ? ` · ${folder.floorNumber ?? 1}층` : ''}</Text>
                   {preview !== '' && (
                     <View style={styles.preview}>
                       <Text style={styles.previewLabel}>하위 위치</Text>
@@ -188,6 +209,7 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
       {adding && (
         <FolderCoverSheet
           parentId={parentId}
+          floorNumber={floors.length > 1 ? floor.number : undefined}
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
@@ -211,7 +233,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sectionControls: { marginLeft: 'auto' },
-  layoutGroup: { position: 'relative' },
+  layoutRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  plan: { flex: 1, minWidth: 0 },
   editTrigger: { position: 'absolute', top: 4, right: 8, zIndex: 1, minHeight: 44, justifyContent: 'center' },
   editLabel: {
     color: colors.text, backgroundColor: colors.surface, borderColor: colors.border,
