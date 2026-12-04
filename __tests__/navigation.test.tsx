@@ -169,6 +169,7 @@ test('선택한 장소에 하위 폴더를 사진과 함께 저장하고 목록�
   await renderRouter({ storage: StorageScreen }, { initialUrl: '/storage' });
 
   await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 1' }));
+  await fireEvent.press(screen.getByRole('button', { name: '보관 공간 목록 보기' }));
   await fireEvent.press(await screen.findByRole('button', { name: '공간 추가' }));
   expect(screen).toHavePathname('/storage');
   expect(screen.getByRole('header', { name: '공간 추가' })).toBeOnTheScreen();
@@ -216,8 +217,15 @@ test('보관함에서 우리 집을 거치지 않고 안방을 연다', async ()
 
   expect(screen).toHavePathname('/storage');
   await fireEvent.press(await screen.findByRole('tab', { name: '안쪽 공간 1' }));
+  expect(screen.getByRole('button', { name: '보관 공간 배치도 보기', selected: true })).toBeOnTheScreen();
+  expect(screen.getAllByRole('button', { name: /^보관 공간 (배치도|목록) 보기$/ }).map((button) => button.props.accessibilityLabel))
+    .toEqual(['보관 공간 배치도 보기', '보관 공간 목록 보기']);
+  await fireEvent.press(screen.getByRole('button', { name: '보관 공간 목록 보기' }));
+  expect(screen.queryByRole('button', { name: /공간 정렬/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: '배치 편집' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '보관 공간 배치도 보기' }));
   expect(screen.getByRole('button', { name: '보관 공간 배치도 보기', selected: true })).toBeOnTheScreen();
+  expect(screen.queryByRole('header', { name: '배치도' })).toBeNull();
   jest.mocked(saveFolderLayout).mockResolvedValueOnce(undefined);
   await fireEvent.press(screen.getByRole('button', { name: '배치 편집' }));
   expect(screen.getByRole('header', { name: '배치 편집' })).toBeOnTheScreen();

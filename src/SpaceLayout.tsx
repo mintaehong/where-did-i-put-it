@@ -84,9 +84,11 @@ function readOutline(value?: string | null): FolderOutline | undefined {
   }
 }
 
-export default function SpaceLayout({ folders, parentId, onSaved }: {
+export default function SpaceLayout({ folders, parentId, editing, onClose, onSaved }: {
   folders: Space[];
   parentId: string;
+  editing: boolean;
+  onClose: () => void;
   onSaved: (positions: FolderLayoutPosition[], outline?: FolderOutline) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
@@ -106,13 +108,13 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   const savedOutline = readOutline(folders[0]?.parentOutline);
   const boardWidth = outlineDraft?.width ?? savedOutline?.width ?? viewportWidth;
   const boardInnerWidth = Math.max(1, boardWidth - inset * 2);
-  const positions = folders.map((folder, index) => ({
+  const positions = useMemo(() => folders.map((folder, index) => ({
     id: folder.id,
     x: folder.layoutX ?? (index % 2 === 0 ? 0.05 : 0.95),
     y: folder.layoutY ?? (Math.floor(index / 2) * rowHeight + (index % 2) * 6),
     width: folder.layoutWidth ?? undefined,
     height: folder.layoutHeight ?? undefined,
-  }));
+  })), [folders]);
   const defaultBoardHeight = Math.max(220, Math.ceil(folders.length / 2) * rowHeight + inset,
     ...positions.map(({ y, height }) => y + (height ?? tileHeight) + 2 * inset));
   const boardHeight = outlineDraft?.height ?? savedOutline?.height ?? defaultBoardHeight;
@@ -125,6 +127,14 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   const scale = fitScale * zoom;
   const activeDrag = draggingOutline ? outlineDrag.current : null;
   const editorScale = activeDrag?.scale ?? scale;
+
+  useEffect(() => {
+    if (!editing || draft) return;
+    setSelection(positions[0] ? { folderId: positions[0].id } : undefined);
+    setBlocked(false);
+    setZoom(1);
+    setDraft(positions);
+  }, [editing, draft, positions]);
 
   function tileGeometry(position: FolderLayoutPosition, boundary = outline) {
     const innerWidth = Math.max(1, boundary.width - 2 * inset);
@@ -267,6 +277,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
       onSaved(draft, outlineDraft);
       setDraft(undefined);
       setOutlineDraft(undefined);
+      onClose();
     } catch {
       setError(true);
     } finally {
@@ -282,6 +293,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
     setDraft(undefined);
     setOutlineDraft(undefined);
     setError(false);
+    onClose();
   }
 
   function renderBoard(layout: FolderLayoutPosition[], editing: boolean) {
@@ -370,18 +382,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
   }
 
   return (
-    <View style={styles.section}>
-      <View style={styles.toolbar}>
-        <Text accessibilityRole="header" style={screenStyles.sectionHeading}>배치도</Text>
-        <Pressable accessibilityRole="button" onPress={() => {
-          setSelection(positions[0] ? { folderId: positions[0].id } : undefined);
-          setBlocked(false);
-          setZoom(1);
-          setDraft(positions);
-        }} style={styles.edit}>
-          <Text style={styles.label}>배치 편집</Text>
-        </Pressable>
-      </View>
+    <>
       <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)} style={{ height: boardHeight * previewScale }}>
         {!draft && renderBoard(positions, false)}
       </View>
@@ -410,7 +411,7 @@ export default function SpaceLayout({ folders, parentId, onSaved }: {
           </SafeAreaView>
         </Modal>
       )}
-    </View>
+    </>
   );
 }
 
@@ -641,8 +642,6 @@ function SpaceTile({ folder, width, height, x, y, horizontalTravel, verticalTrav
 
 const styles = StyleSheet.create({
   wallHint: { position: 'absolute', bottom: 0, color: colors.accent, backgroundColor: colors.surface, padding: 8, borderRadius: 8 },
-  section: { gap: 8 },
-  toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   editor: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 16, gap: 12 },
   editorTitle: { textAlign: 'center', paddingVertical: 12 },
   editorFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingBottom: 8 },

@@ -13,12 +13,14 @@ type FolderList =
   | { status: 'loading' | 'error' }
   | { status: 'ready'; folders: Awaited<ReturnType<typeof listRootFolders>> };
 
+const storageTopPadding = 8;
+
 export default function StorageScreen() {
   const [result, setResult] = useState<FolderList>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const search = useLocationSearch();
   const [menuTop, setMenuTop] = useState<number | null>(null);
-  const triggerBottom = useRef(screenStyles.content.padding + 44);
+  const triggerBottom = useRef(storageTopPadding + 44);
   const router = useRouter();
   const { locationId: selectedId } = useLocalSearchParams<{ locationId?: string }>();
   const roots = result.status === 'ready' ? result.folders : [];
@@ -57,7 +59,7 @@ export default function StorageScreen() {
     <TabSlide>
       <View style={styles.screen}>
         <ScrollView
-          contentContainerStyle={screenStyles.content}
+          contentContainerStyle={[screenStyles.content, styles.content]}
           keyboardShouldPersistTaps="never"
           scrollEnabled={!query}
           accessibilityElementsHidden={showLocations}
@@ -171,9 +173,10 @@ const styles = StyleSheet.create({
   collections: { gap: screenStyles.content.gap },
   dimmedCollections: { opacity: 0.69 },
   screen: { flex: 1 },
+  content: { paddingTop: storageTopPadding, gap: 8 },
   locationHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   locationTrigger: { flexShrink: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  triggerName: { flexShrink: 1 },
+  triggerName: { flexShrink: 1, fontSize: 24 },
   triggerIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   chevron: {
     width: 8, height: 8, marginTop: -3, borderRightWidth: 2, borderBottomWidth: 2,

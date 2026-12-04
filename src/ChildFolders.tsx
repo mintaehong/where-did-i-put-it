@@ -3,10 +3,16 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Button, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { listChildFolders } from './db/folders';
+import { CollectionAddButton, CollectionViewToggle } from './FolderCollectionControls';
 import FolderThumbnail from './FolderThumbnail';
 import FolderCoverSheet from './FolderCoverSheet';
 import SpaceLayout from './SpaceLayout';
 import { colors, screenStyles } from './theme';
+
+const viewOptions = [
+  { value: 'layout', label: '배치도', accessibilityLabel: '보관 공간 배치도 보기' },
+  { value: 'list', label: '목록', accessibilityLabel: '보관 공간 목록 보기' },
+] as const;
 
 type FolderList =
   | { status: 'loading' | 'error' }
@@ -17,7 +23,8 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
   const [attempt, setAttempt] = useState(0);
   const [adding, setAdding] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
-  const [view, setView] = useState<'list' | 'layout'>('list');
+  const [view, setView] = useState<'layout' | 'list'>('layout');
+  const [editingLayout, setEditingLayout] = useState(false);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -70,14 +77,11 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
             <Text style={styles.helpIcon}>?</Text>
           </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="공간 추가"
-          onPress={() => setAdding(true)}
-          style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}
-        >
-          <Text style={styles.addLabel}>＋ 공간 추가</Text>
-        </Pressable>
+        {folders.length > 0 && (
+          <View style={styles.sectionControls}>
+            <CollectionViewToggle options={viewOptions} value={view} onChange={setView} />
+          </View>
+        )}
       </View>
       <Modal visible={showHelp} transparent animationType="fade" onRequestClose={() => setShowHelp(false)}>
         <View style={styles.helpOverlay}>
@@ -114,31 +118,25 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
       {folders.length === 0 && (
         <Text style={screenStyles.body}>아직 이곳에 등록된 보관 장소가 없어요.</Text>
       )}
-      {folders.length > 0 && (
-        <View style={styles.viewSwitch}>
-          {([{ id: 'list', label: '목록' }, { id: 'layout', label: '배치도' }] as const).map(({ id, label }) => (
-            <Pressable key={id} accessibilityRole="button" accessibilityLabel={`보관 공간 ${label} 보기`}
-              accessibilityState={{ selected: view === id }} onPress={() => setView(id)}
-              style={[styles.viewChoice, view === id && styles.selectedView]}>
-              <Text style={styles.viewLabel}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
       {folders.length > 0 && view === 'layout' && (
-        <SpaceLayout folders={folders} parentId={parentId} onSaved={(positions, outline) => {
-          const byId = new Map(positions.map((position) => [position.id, position]));
-          setResult((current) => current.status === 'ready' ? {
-            status: 'ready',
-            folders: current.folders.map((folder) => {
-              const position = byId.get(folder.id);
-              return position ? {
-                ...folder, layoutX: position.x, layoutY: position.y, layoutWidth: position.width, layoutHeight: position.height,
-                parentOutline: outline ? JSON.stringify(outline) : folder.parentOutline,
-              } : folder;
-            }),
-          } : current);
-        }} />
+        <View style={styles.layoutGroup}>
+          <SpaceLayout folders={folders} parentId={parentId} editing={editingLayout} onClose={() => setEditingLayout(false)} onSaved={(positions, outline) => {
+            const byId = new Map(positions.map((position) => [position.id, position]));
+            setResult((current) => current.status === 'ready' ? {
+              status: 'ready',
+              folders: current.folders.map((folder) => {
+                const position = byId.get(folder.id);
+                return position ? {
+                  ...folder, layoutX: position.x, layoutY: position.y, layoutWidth: position.width, layoutHeight: position.height,
+                  parentOutline: outline ? JSON.stringify(outline) : folder.parentOutline,
+                } : folder;
+              }),
+            } : current);
+          }} />
+          <Pressable accessibilityRole="button" onPress={() => setEditingLayout(true)} style={styles.editTrigger}>
+            <Text style={styles.editLabel}>배치 편집</Text>
+          </Pressable>
+        </View>
       )}
       {folders.length > 0 && view === 'list' && <View style={styles.folderList}>{folders.map((folder, index) => {
         const preview = [folder.firstChildName, folder.secondChildName].filter(Boolean).join(' · ');
@@ -186,6 +184,7 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
           </Link>
         );
       })}</View>}
+      <CollectionAddButton label="공간 추가" onPress={() => setAdding(true)} />
       {adding && (
         <FolderCoverSheet
           parentId={parentId}
@@ -202,20 +201,22 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
 
 const styles = StyleSheet.create({
   section: {
-    gap: 8,
+    gap: 16,
   },
   sectionHeader: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    columnGap: 8,
+    gap: 8,
   },
-  addButton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    borderRadius: 8,
+  sectionControls: { marginLeft: 'auto' },
+  layoutGroup: { position: 'relative' },
+  editTrigger: { position: 'absolute', top: 4, right: 8, zIndex: 1, minHeight: 44, justifyContent: 'center' },
+  editLabel: {
+    color: colors.text, backgroundColor: colors.surface, borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6,
+    fontSize: 12, fontWeight: '700',
   },
   headingGroup: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   helpButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
@@ -232,22 +233,10 @@ const styles = StyleSheet.create({
   helpTreeNode: { color: colors.muted, fontSize: 14, fontWeight: '500' },
   helpClose: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   helpCloseLabel: { color: colors.text, fontSize: 14, fontWeight: '700' },
-  addButtonPressed: {
-    backgroundColor: colors.primarySoft,
-  },
-  addLabel: {
-    color: '#69511B',
-    fontSize: 14,
-    fontWeight: '700',
-  },
   folderList: {
     borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
     backgroundColor: colors.surface, overflow: 'hidden',
   },
-  viewSwitch: { alignSelf: 'flex-end', flexDirection: 'row', padding: 3, gap: 3, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  viewChoice: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
-  selectedView: { backgroundColor: colors.primarySoft },
-  viewLabel: { color: colors.text, fontSize: 13, fontWeight: '600' },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   folder: {
     flexDirection: 'row',

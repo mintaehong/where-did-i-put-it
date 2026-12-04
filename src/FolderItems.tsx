@@ -1,9 +1,10 @@
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Button, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Button, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { TabIcon } from './BottomNavigation';
 import { listItems } from './db/items';
+import { CollectionAddButton, CollectionSortControl, CollectionViewToggle, sortCollection, type CollectionSort } from './FolderCollectionControls';
 import { itemPhotoUri } from './itemPhotoFiles';
 import ParcelMark from './ParcelMark';
 import { colors, screenStyles } from './theme';
@@ -16,28 +17,15 @@ const cardBorder = 1;
 const cardAspectRatio = 4 / 3;
 const listBorder = StyleSheet.hairlineWidth;
 const itemLineHeight = 22;
-const sortOptions = [
-  { id: 'newest', label: '최근 등록순' },
-  { id: 'oldest', label: '오래된 등록순' },
-  { id: 'name', label: '이름순' },
-] as const;
-type ItemSort = typeof sortOptions[number]['id'];
-const itemCollator = new Intl.Collator('ko-KR', { numeric: true, sensitivity: 'base' });
 
 export default function FolderItems({ folderId, locationName }: { folderId: string; locationName: string }) {
   const router = useRouter();
   const [view, setView] = useState<'grid' | 'list'>('grid');
-  const [sort, setSort] = useState<ItemSort>('newest');
-  const [sorting, setSorting] = useState(false);
+  const [sort, setSort] = useState<CollectionSort>('newest');
   const [items, setItems] = useState<Awaited<ReturnType<typeof listItems>>>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const currentSort = sortOptions.find((option) => option.id === sort);
-  const sortedItems = useMemo(() => {
-    if (sort === 'newest') return items?.slice().reverse();
-    if (sort === 'name') return items?.slice().sort((first, second) => itemCollator.compare(first.name, second.name));
-    return items;
-  }, [items, sort]);
+  const sortedItems = useMemo(() => items && sortCollection(items, sort), [items, sort]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -59,43 +47,8 @@ export default function FolderItems({ folderId, locationName }: { folderId: stri
         <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{locationName}에 둔 물건</Text>
         {!loadError && !!items?.length && (
           <View style={styles.sectionControls}>
-            <View style={styles.viewToggle}>
-              <View pointerEvents="none" style={styles.viewTrack} />
-              {viewOptions.map(({ value, label }) => (
-                <Pressable
-                  key={value}
-                  accessibilityRole="button"
-                  accessibilityLabel={label + ' 보기'}
-                  accessibilityState={{ selected: view === value }}
-                  onPress={() => setView(value)}
-                  style={styles.viewOption}
-                >
-                  <View style={[styles.viewPill, view === value && styles.activeView]}>
-                    <Text style={[styles.viewLabel, view === value && styles.activeViewLabel]}>{label}</Text>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-            {items.length > 1 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`물건 정렬, ${currentSort?.label}`}
-                accessibilityState={{ expanded: sorting }}
-                onPress={() => setSorting(true)}
-                style={styles.sortTrigger}
-              >
-                <View style={styles.sortIcon} importantForAccessibility="no-hide-descendants">
-                  <View style={styles.sortLines}>
-                    <View style={[styles.sortLine, { width: 10 }]} />
-                    <View style={[styles.sortLine, { width: 7 }]} />
-                    <View style={[styles.sortLine, { width: 4 }]} />
-                  </View>
-                  <View style={styles.sortArrow}>
-                    <View style={styles.sortArrowTip} />
-                  </View>
-                </View>
-              </Pressable>
-            )}
+            <CollectionViewToggle options={viewOptions} value={view} onChange={setView} />
+            {items.length > 1 && <CollectionSortControl title="물건 정렬" value={sort} onChange={setSort} />}
           </View>
         )}
       </View>
@@ -121,40 +74,11 @@ export default function FolderItems({ folderId, locationName }: { folderId: stri
           ) : (
             <ItemCollection key={`${sort}-${view}`} items={sortedItems ?? items} isList={view === 'list'} />
           )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="물건 추가"
+          <CollectionAddButton label="물건 추가"
             onPress={() => router.push({ pathname: '/item/new', params: { folderId } })}
-            style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}
-          >
-            <Text style={styles.addLabel}>＋ 물건 추가</Text>
-          </Pressable>
+          />
         </>
       )}
-      <Modal visible={sorting} transparent animationType="fade" onRequestClose={() => setSorting(false)}>
-        <View style={styles.sortOverlay}>
-          <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setSorting(false)} />
-          <View style={styles.sortMenu} accessibilityViewIsModal>
-            <Text accessibilityRole="header" style={styles.sortTitle}>물건 정렬</Text>
-            {sortOptions.map(({ id, label }) => (
-              <Pressable
-                key={id}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityState={{ selected: sort === id }}
-                onPress={() => {
-                  setSort(id);
-                  setSorting(false);
-                }}
-                style={[styles.sortOption, sort === id && styles.sortSelected]}
-              >
-                <Text style={styles.sortLabel}>{label}</Text>
-                {sort === id && <Text style={styles.sortLabel}>✓</Text>}
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Modal>
     </>
   );
 }
@@ -265,48 +189,8 @@ function ItemCollection({ items, isList }: {
 }
 
 const styles = StyleSheet.create({
-  sortTrigger: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  sortIcon: {
-    width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
-  },
-  sortLines: { gap: 3 },
-  sortLine: { height: 1.5, borderRadius: 1, backgroundColor: colors.text },
-  sortArrow: { width: 1.5, height: 12, backgroundColor: colors.text },
-  sortArrowTip: {
-    position: 'absolute', left: -2.4, bottom: 0, width: 6, height: 6,
-    borderRightWidth: 1.5, borderBottomWidth: 1.5, borderColor: colors.text, transform: [{ rotate: '45deg' }],
-  },
-  sortLabel: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  sortOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#241A165C' },
-  sortMenu: { width: '100%', maxWidth: 320, borderRadius: 18, backgroundColor: colors.surface, padding: 12, gap: 4 },
-  sortTitle: { color: colors.text, fontSize: 16, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 8 },
-  sortOption: {
-    minHeight: 44, borderRadius: 10, flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', gap: 8, paddingHorizontal: 10,
-  },
-  sortSelected: { backgroundColor: colors.primarySoft },
-  addButton: {
-    minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
-    backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 10,
-  },
-  addButtonPressed: { backgroundColor: '#F6DB86' },
-  addLabel: { color: colors.text, fontSize: 15, fontWeight: '700' },
   sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginLeft: 'auto' },
-  viewToggle: {
-    flexDirection: 'row', paddingHorizontal: 3,
-  },
-  viewTrack: {
-    position: 'absolute', top: 5, bottom: 5, left: 0, right: 0,
-    backgroundColor: '#F2EDE5', borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
-  },
-  viewOption: { minWidth: 44, minHeight: 44, alignItems: 'stretch', justifyContent: 'center' },
-  viewPill: { minHeight: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 14 },
-  activeView: { backgroundColor: colors.primary },
-  viewLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  activeViewLabel: { color: colors.text, fontWeight: '700' },
   empty: {
     flexDirection: 'row',
     alignItems: 'center',
