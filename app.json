@@ -5,7 +5,27 @@
     "version": "0.1.0",
     "scheme": "where-did-i-put-it",
     "icon": "./assets/app-icon-launcher.png",
-    "platforms": ["android", "ios"],
-    "plugins": ["expo-router"]
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.min.wheredidiputit",
+      "supportsTablet": false,
+      "buildNumber": "1"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "22319317-0a03-4123-b051-64cc2dfce6c8"
+      }
+    }
   }
 }
