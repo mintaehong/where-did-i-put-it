@@ -3,19 +3,21 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAppLanguage } from './AppLanguage';
 import dismissKeyboardIfOpen from './dismissKeyboardIfOpen';
 import { features } from './features';
 import { colors } from './theme';
 
 const tabs = [
-  { path: '/', label: '홈' },
-  { path: '/ask', label: '물어보기' },
-  { path: '/storage', label: '보관함' },
+  { path: '/', label: "home" },
+  { path: '/ask', label: "ask" },
+  { path: '/storage', label: "storage" },
 ] as const;
 
 type TabPath = typeof tabs[number]['path'];
 
 export default function BottomNavigation() {
+  const { t } = useAppLanguage();
   const pathname = usePathname();
   const router = useRouter();
   const visibleTabs = features.ask ? tabs : tabs.filter(({ path }) => path !== '/ask');
@@ -41,7 +43,7 @@ export default function BottomNavigation() {
             <Pressable
               key={path}
               accessibilityRole="tab"
-              accessibilityLabel={label}
+              accessibilityLabel={t(label)}
               accessibilityState={{ selected: active }}
               onPress={() => {
                 if (dismissKeyboardIfOpen()) return;
@@ -58,7 +60,7 @@ export default function BottomNavigation() {
             >
               <View style={[styles.tabContent, active && styles.selected]}>
                 <TabIcon path={path} color={color} />
-                <Text style={[styles.label, { color }, active && styles.selectedLabel]}>{label}</Text>
+                <Text style={[styles.label, { color }, active && styles.selectedLabel]}>{t(label)}</Text>
               </View>
             </Pressable>
           );

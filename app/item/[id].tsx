@@ -1,3 +1,4 @@
+import { useAppLanguage } from "../../src/AppLanguage";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -18,6 +19,7 @@ export default function ItemScreen() {
 }
 
 function ItemDetails({ id }: { id: string }) {
+  const { t } = useAppLanguage();
   const [item, setItem] = useState<Awaited<ReturnType<typeof getItemDetails>>>();
   const [loadError, setLoadError] = useState(false);
   const [savingFavorite, setSavingFavorite] = useState(false);
@@ -116,11 +118,11 @@ function ItemDetails({ id }: { id: string }) {
   return (
     <ItemScreenScroll>
       {loadError ? (
-        <Text accessibilityRole="alert" style={screenStyles.body}>물건을 불러오지 못했어요.</Text>
+        <Text accessibilityRole="alert" style={screenStyles.body}>{t("couldnt_load_the_item")}</Text>
       ) : item === undefined ? (
-        <ActivityIndicator accessibilityLabel="물건 불러오는 중" />
+        <ActivityIndicator accessibilityLabel={t("loading_item")} />
       ) : item === null ? (
-        <Text style={screenStyles.body}>물건을 찾을 수 없어요.</Text>
+        <Text style={screenStyles.body}>{t("couldnt_find_the_item")}</Text>
       ) : (
         <>
           <View style={styles.titleRow}>
@@ -128,14 +130,14 @@ function ItemDetails({ id }: { id: string }) {
               <EditableName
                 id={item.id}
                 name={item.name}
-                inputLabel="새 물건 이름"
+                inputLabel={t("new_item_name")}
                 persistName={renameItem}
                 onSaved={(name) => updateItem({ name })}
               />
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={favorite ? '자주 찾는 물건에서 해제' : '자주 찾는 물건으로 등록'}
+              accessibilityLabel={favorite ? t("remove_from_favorites") : t("add_to_favorites")}
               accessibilityState={{ selected: favorite, busy: savingFavorite }}
               disabled={savingFavorite}
               onPress={toggleFavorite}
@@ -144,9 +146,9 @@ function ItemDetails({ id }: { id: string }) {
               <Text style={styles.favoriteIcon}>{favorite ? '★' : '☆'}</Text>
             </Pressable>
           </View>
-          {favoriteError && <Text accessibilityRole="alert" style={screenStyles.body}>자주 찾는 물건 설정을 저장하지 못했어요. 다시 시도해 주세요.</Text>}
+          {favoriteError && <Text accessibilityRole="alert" style={screenStyles.body}>{t("couldnt_update_favorites_try_again")}</Text>}
           <View style={styles.photoSection}>
-            <Text accessibilityRole="header" style={screenStyles.sectionHeading}>사진</Text>
+            <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{t("photos_2")}</Text>
             {item.photoPath ? (
               <View style={styles.gallery} onLayout={({ nativeEvent }) => setGalleryWidth(nativeEvent.layout.width)}>
                 <ScrollView ref={gallery} testID="item-photo-gallery" horizontal pagingEnabled scrollEnabled={galleryCount > 1}
@@ -162,7 +164,7 @@ function ItemDetails({ id }: { id: string }) {
                   {[item.photoPath, ...extraPhotos].map((path, index) => (
                     <View key={path} style={{ width: pageWidth }} accessibilityElementsHidden={index !== activePhoto}
                       importantForAccessibility={index === activePhoto ? 'auto' : 'no-hide-descendants'}>
-                      <ItemPhoto itemId={item.id} itemName={index ? `${item.name} 추가 ${index}` : item.name}
+                      <ItemPhoto itemId={item.id} itemName={index ? t("additional_photo", item.name, index) : item.name}
                         previousPath={path} extra={index > 0}
                         onSaved={(nextPath) => updateItem((previous) => index === 0 ? {
                           photoPath: nextPath, extraPhotoPaths: previous.extraPhotoPaths?.filter((extraPath) => extraPath !== nextPath),
@@ -187,23 +189,23 @@ function ItemDetails({ id }: { id: string }) {
                   )}
                 </ScrollView>
                 <Pressable accessibilityRole="button"
-                  accessibilityLabel={addingPhoto && activePhoto === photoCount ? '사진 추가 취소' : undefined}
+                  accessibilityLabel={addingPhoto && activePhoto === photoCount ? t("cancel_adding_photos") : undefined}
                   accessibilityState={{ expanded: addingPhoto && activePhoto === photoCount }}
                   onPress={togglePhotoForm} style={styles.morePhotos}>
                   <Text style={styles.morePhotosLabel}>
-                    {addingPhoto ? (activePhoto === photoCount ? '사진 추가 취소' : '사진 추가 계속하기') : '＋ 사진 추가'}
+                    {addingPhoto ? (activePhoto === photoCount ? t("cancel_adding_photos") : t("continue_adding_photos")) : t("plus_add_photos")}
                   </Text>
                 </Pressable>
                 {galleryCount > 1 && (
                   <View style={styles.galleryControls}>
-                    <Pressable accessibilityRole="button" accessibilityLabel="이전 사진" disabled={activePhoto === 0}
+                    <Pressable accessibilityRole="button" accessibilityLabel={t("previous_photo")} disabled={activePhoto === 0}
                       onPress={() => showPhoto(activePhoto - 1)} style={styles.galleryArrow}>
                       <Text style={[styles.galleryArrowLabel, activePhoto === 0 && styles.disabledArrow]}>‹</Text>
                     </Pressable>
                     <Text accessibilityLiveRegion="polite" style={styles.galleryCount}>
-                      {activePhoto === photoCount ? '새 사진' : `${activePhoto + 1} / ${photoCount}`}
+                      {activePhoto === photoCount ? t("new_photo") : `${activePhoto + 1} / ${photoCount}`}
                     </Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="다음 사진" disabled={activePhoto === galleryCount - 1}
+                    <Pressable accessibilityRole="button" accessibilityLabel={t("next_photo")} disabled={activePhoto === galleryCount - 1}
                       onPress={() => showPhoto(activePhoto + 1)} style={styles.galleryArrow}>
                       <Text style={[styles.galleryArrowLabel, activePhoto === galleryCount - 1 && styles.disabledArrow]}>›</Text>
                     </Pressable>
@@ -238,6 +240,7 @@ function DeleteItem({ itemId, itemName, onDeleted }: {
   itemName: string;
   onDeleted: () => void;
 }) {
+  const { t } = useAppLanguage();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -271,15 +274,15 @@ function DeleteItem({ itemId, itemName, onDeleted }: {
         Keyboard.dismiss();
         setConfirming(true);
       }} style={styles.deleteAction}>
-        <Text style={styles.deleteLabel}>물건 삭제</Text>
+        <Text style={styles.deleteLabel}>{t("delete_item")}</Text>
       </Pressable>
       <DeleteConfirmation
         visible={confirming}
-        title={`${itemName} 삭제할까요?`}
-        message="첨부 사진도 함께 삭제돼요."
-        confirmLabel="물건 삭제 확인"
+        title={t("delete", itemName)}
+        message={t("attached_photos_will_also_be_deleted")}
+        confirmLabel={t("confirm_item_deletion")}
         busy={busy}
-        error={error ? '물건을 삭제하지 못했어요. 다시 시도해 주세요.' : undefined}
+        error={error ? t("couldnt_delete_the_item_try_again") : undefined}
         onCancel={cancel}
         onConfirm={confirm}
       />

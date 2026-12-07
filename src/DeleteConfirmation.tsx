@@ -1,8 +1,9 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, screenStyles } from './theme';
 
-export default function DeleteConfirmation({ visible, title, message, confirmLabel, confirmText = '삭제', busy, error, presentation = 'modal', onCancel, onConfirm }: {
+export default function DeleteConfirmation({ visible, title, message, confirmLabel, confirmText, busy, error, presentation = 'modal', onCancel, onConfirm }: {
   visible: boolean;
   title: string;
   message?: string;
@@ -14,6 +15,7 @@ export default function DeleteConfirmation({ visible, title, message, confirmLab
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useAppLanguage();
   const dialog = (
     <View style={[styles.overlay, presentation === 'overlay' && styles.absoluteOverlay]}>
       <Pressable accessible={false} disabled={busy} style={StyleSheet.absoluteFill} onPress={onCancel} />
@@ -23,7 +25,7 @@ export default function DeleteConfirmation({ visible, title, message, confirmLab
         {error && <Text accessibilityRole="alert" style={screenStyles.body}>{error}</Text>}
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" disabled={busy} onPress={onCancel} style={styles.button}>
-            <Text style={styles.cancelLabel}>취소</Text>
+            <Text style={styles.cancelLabel}>{t("cancel")}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -33,7 +35,7 @@ export default function DeleteConfirmation({ visible, title, message, confirmLab
             onPress={onConfirm}
             style={[styles.button, styles.deleteButton, busy && styles.dimmed]}
           >
-            <Text style={styles.deleteLabel}>{busy ? '삭제 중' : confirmText}</Text>
+            <Text style={styles.deleteLabel}>{busy ? t("deleting") : confirmText ?? t("delete_2")}</Text>
           </Pressable>
         </View>
       </View>

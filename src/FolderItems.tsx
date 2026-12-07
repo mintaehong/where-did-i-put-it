@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Button, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -9,7 +10,7 @@ import { itemPhotoUri } from './itemPhotoFiles';
 import ParcelMark from './ParcelMark';
 import { colors, screenStyles } from './theme';
 
-const viewOptions = [{ value: 'grid', label: '카드' }, { value: 'list', label: '목록' }] as const;
+const viewOptions = [{ value: 'grid', label: "cards" }, { value: 'list', label: "list" }] as const;
 const cardsPerPage = 4;
 const cardColumnGap = 10;
 const cardRowGap = 12;
@@ -19,13 +20,14 @@ const listBorder = StyleSheet.hairlineWidth;
 const itemLineHeight = 22;
 
 export default function FolderItems({ folderId, locationName }: { folderId: string; locationName: string }) {
+  const { t, language } = useAppLanguage();
   const router = useRouter();
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [sort, setSort] = useState<CollectionSort>('newest');
   const [items, setItems] = useState<Awaited<ReturnType<typeof listItems>>>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const sortedItems = useMemo(() => items && sortCollection(items, sort), [items, sort]);
+  const sortedItems = useMemo(() => items && sortCollection(items, sort, language), [items, sort, language]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -44,24 +46,24 @@ export default function FolderItems({ folderId, locationName }: { folderId: stri
   return (
     <>
       <View style={styles.sectionHeader}>
-        <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{locationName}에 둔 물건</Text>
+        <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{t("items_in", locationName)}</Text>
         {!loadError && !!items?.length && (
           <View style={styles.sectionControls}>
             <CollectionViewToggle options={viewOptions} value={view} onChange={setView} />
-            {items.length > 1 && <CollectionSortControl title="물건 정렬" value={sort} onChange={setSort} />}
+            {items.length > 1 && <CollectionSortControl title={t("sort_items")} value={sort} onChange={setSort} />}
           </View>
         )}
       </View>
       {loadError ? (
         <>
-          <Text accessibilityRole="alert">물건을 불러오지 못했어요.</Text>
-          <Button title="물건 다시 불러오기" onPress={() => {
+          <Text accessibilityRole="alert">{t("couldnt_load_items")}</Text>
+          <Button title={t("reload_items")} onPress={() => {
             setLoadError(false);
             setAttempt((previous) => previous + 1);
           }} />
         </>
       ) : !items ? (
-        <ActivityIndicator accessibilityLabel="물건 불러오는 중" />
+        <ActivityIndicator accessibilityLabel={t("loading_items")} />
       ) : (
         <>
           {items.length === 0 ? (
@@ -69,12 +71,12 @@ export default function FolderItems({ folderId, locationName }: { folderId: stri
               <View style={styles.emptyIcon}>
                 <TabIcon path="/storage" color={colors.text} />
               </View>
-              <Text style={[screenStyles.body, styles.emptyMessage]}>{locationName}에 둔 물건이 아직 없어요.</Text>
+              <Text style={[screenStyles.body, styles.emptyMessage]}>{t("no_items_yet_in", locationName)}</Text>
             </View>
           ) : (
             <ItemCollection key={`${sort}-${view}`} items={sortedItems ?? items} isList={view === 'list'} />
           )}
-          <CollectionAddButton label="물건 추가"
+          <CollectionAddButton label={t("add_items")}
             onPress={() => router.push({ pathname: '/item/new', params: { folderId } })}
           />
         </>
@@ -87,6 +89,7 @@ function ItemCollection({ items, isList }: {
   items: Awaited<ReturnType<typeof listItems>>;
   isList: boolean;
 }) {
+  const { t, language } = useAppLanguage();
   const { width, fontScale } = useWindowDimensions();
   const [layoutWidth, setLayoutWidth] = useState<number>();
   const [scrollOffset, setScrollOffset] = useState(0);
@@ -103,7 +106,7 @@ function ItemCollection({ items, isList }: {
     const mediaStyle = isList ? styles.listMedia : styles.cardMedia;
     const media = item.photoPath ? (
       <Image
-        accessibilityLabel={`${item.name} 사진`}
+        accessibilityLabel={t("photo_of", item.name)}
         accessible
         source={{ uri: itemPhotoUri(item.photoPath) }}
         resizeMode="cover"

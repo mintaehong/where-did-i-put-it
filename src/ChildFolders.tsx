@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Button, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,8 +12,8 @@ import SpaceLayout from './SpaceLayout';
 import { colors, screenStyles } from './theme';
 
 const viewOptions = [
-  { value: 'layout', label: '배치도', accessibilityLabel: '보관 공간 배치도 보기' },
-  { value: 'list', label: '목록', accessibilityLabel: '보관 공간 목록 보기' },
+  { value: 'layout', label: "layout", accessibilityLabel: "view_space_layout" },
+  { value: 'list', label: "list", accessibilityLabel: "view_spaces_as_a_list" },
 ] as const;
 
 type FolderList =
@@ -20,6 +21,7 @@ type FolderList =
   | { status: 'ready'; folders: Awaited<ReturnType<typeof listChildFolders>>; floors: FolderFloor[] };
 
 export default function ChildFolders({ parentId, onCountChange }: { parentId: string; onCountChange: (count?: number) => void }) {
+  const { t } = useAppLanguage();
   const [result, setResult] = useState<FolderList>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -50,13 +52,13 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
   }, [parentId, attempt, onCountChange]));
 
   if (result.status === 'loading') {
-    return <ActivityIndicator accessibilityLabel="보관 장소 불러오는 중" />;
+    return <ActivityIndicator accessibilityLabel={t("loading_storage_places")} />;
   }
   if (result.status === 'error') {
     return (
       <>
-        <Text style={screenStyles.body}>보관 장소를 불러오지 못했어요.</Text>
-        <Button title="다시 시도" onPress={() => {
+        <Text style={screenStyles.body}>{t("couldnt_load_the_storage_place")}</Text>
+        <Button title={t("try_again")} onPress={() => {
           setResult({ status: 'loading' });
           setAttempt((previous) => previous + 1);
         }} />
@@ -70,10 +72,10 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <View style={styles.headingGroup}>
-          <Text accessibilityRole="header" style={screenStyles.sectionHeading}>보관 공간</Text>
+          <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{t("storage_spaces")}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="보관 공간 도움말"
+            accessibilityLabel={t("about_storage_spaces")}
             accessibilityState={{ expanded: showHelp }}
             onPress={() => setShowHelp(true)}
             style={styles.helpButton}
@@ -89,36 +91,34 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
         <View style={styles.helpOverlay}>
           <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setShowHelp(false)} />
           <View accessibilityViewIsModal style={styles.helpCard}>
-            <Text accessibilityRole="header" style={screenStyles.sectionHeading}>보관 공간</Text>
-            <Text style={screenStyles.body}>
-              공간마다 안쪽 공간을 여러 개 만들 수 있어요.
-            </Text>
+            <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{t("storage_spaces")}</Text>
+            <Text style={screenStyles.body}>{t("you_can_add_multiple_spaces_inside_any")}</Text>
             <View
               accessible
-              accessibilityLabel="우리 집 안에 내방. 내방 안에 책상, 서랍, 장롱. 서랍 안에 상자."
+              accessibilityLabel={t("inside_home_my_room_inside_my_room")}
               style={styles.helpTree}
             >
-              <Text style={styles.helpTreeRoot}>우리 집</Text>
+              <Text style={styles.helpTreeRoot}>{t("home_2")}</Text>
               <View style={styles.helpBranch}>
-                <Text style={styles.helpTreeRoom}>내방</Text>
+                <Text style={styles.helpTreeRoom}>{t("my_room")}</Text>
                 <View style={styles.helpBranch}>
-                  <Text style={styles.helpTreeNode}>책상</Text>
-                  <Text style={styles.helpTreeNode}>서랍</Text>
+                  <Text style={styles.helpTreeNode}>{t("desk")}</Text>
+                  <Text style={styles.helpTreeNode}>{t("drawer")}</Text>
                   <View style={styles.helpBranch}>
-                    <Text style={styles.helpTreeNode}>상자</Text>
+                    <Text style={styles.helpTreeNode}>{t("box")}</Text>
                   </View>
-                  <Text style={styles.helpTreeNode}>장롱</Text>
+                  <Text style={styles.helpTreeNode}>{t("wardrobe")}</Text>
                 </View>
               </View>
             </View>
             <Pressable accessibilityRole="button" onPress={() => setShowHelp(false)} style={styles.helpClose}>
-              <Text style={styles.helpCloseLabel}>닫기</Text>
+              <Text style={styles.helpCloseLabel}>{t("close")}</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
       {folders.length === 0 && (
-        <Text style={screenStyles.body}>아직 이곳에 등록된 보관 장소가 없어요.</Text>
+        <Text style={screenStyles.body}>{t("there_are_no_storage_spaces_here_yet")}</Text>
       )}
       {view === 'layout' && (
         <View style={styles.layoutRow}>
@@ -153,7 +153,7 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
               }} />
             {!editingLayout && (
               <Pressable accessibilityRole="button" onPress={() => setEditingLayout(true)} style={styles.editTrigger}>
-                <Text style={styles.editLabel}>배치 편집</Text>
+                <Text style={styles.editLabel}>{t("edit_layout")}</Text>
               </Pressable>
             )}
           </View>
@@ -165,8 +165,8 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
         const items = [folder.firstItemName, folder.secondItemName].filter(Boolean).join(' · ');
         const extraItems = (folder.itemCount ?? 0) - 2;
         const hint = [
-          preview && `하위 위치: ${preview}${extraCount > 0 ? ` 외 ${extraCount}곳` : ''}`,
-          items && `보관 물건: ${items}${extraItems > 0 ? ` 외 ${extraItems}개` : ''}`,
+          preview && t("spaces_2", preview, extraCount > 0 ? t("more_spaces_spoken", extraCount) : ''),
+          items && t("items_3", items, extraItems > 0 ? t("more_items_spoken", extraItems) : ''),
         ].filter(Boolean).join('. ');
         return (
           <Link
@@ -183,19 +183,19 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
               <View style={[styles.folder, index > 0 && styles.rowBorder]}>
                 <FolderThumbnail name={folder.name} coverPath={folder.coverPath} />
                 <View style={styles.folderText}>
-                  <Text style={styles.folderName}>{folder.name}{floors.length > 1 ? ` · ${folder.floorNumber ?? 1}층` : ''}</Text>
+                  <Text style={styles.folderName}>{folder.name}{floors.length > 1 ? t("floor", folder.floorNumber ?? 1) : ''}</Text>
                   {preview !== '' && (
                     <View style={styles.preview}>
-                      <Text style={styles.previewLabel}>하위 위치</Text>
+                      <Text style={styles.previewLabel}>{t("spaces_3")}</Text>
                       <Text numberOfLines={1} style={[styles.previewText, styles.previewNames]}>{preview}</Text>
-                      {extraCount > 0 && <Text style={styles.previewText}>외 {extraCount}곳</Text>}
+                      {extraCount > 0 && <Text style={styles.previewText}>{t("more_spaces", extraCount)}</Text>}
                     </View>
                   )}
                   {items !== '' && (
                     <View style={styles.preview}>
-                      <Text style={styles.previewLabel}>보관 물건</Text>
+                      <Text style={styles.previewLabel}>{t("stored_items")}</Text>
                       <Text numberOfLines={1} style={[styles.previewText, styles.previewNames]}>{items}</Text>
-                      {extraItems > 0 && <Text style={styles.previewText}>외 {extraItems}개</Text>}
+                      {extraItems > 0 && <Text style={styles.previewText}>{t("more_items", extraItems)}</Text>}
                     </View>
                   )}
                 </View>
@@ -205,7 +205,7 @@ export default function ChildFolders({ parentId, onCountChange }: { parentId: st
           </Link>
         );
       })}</View>}
-      <CollectionAddButton label="공간 추가" onPress={() => setAdding(true)} />
+      <CollectionAddButton label={t("add_a_space")} onPress={() => setAdding(true)} />
       {adding && (
         <FolderCoverSheet
           parentId={parentId}

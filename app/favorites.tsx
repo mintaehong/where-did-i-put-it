@@ -1,13 +1,15 @@
+import { useAppLanguage } from "../src/AppLanguage";
 import { listFavoriteItems } from '../src/db/items';
 import HomeItemList from '../src/HomeItemList';
 
 export default function FavoritesScreen() {
+  const { t } = useAppLanguage();
   return (
     <HomeItemList
-      title="자주 찾는 물건"
+      title={t("favorites")}
       loadItems={listFavoriteItems}
-      emptyTitle="아직 자주 찾는 물건이 없어요."
-      emptyHint="물건 상세에서 별표를 누르면 여기에 모여요."
+      emptyTitle={t("you_havent_added_any_favorites_yet")}
+      emptyHint={t("tap_the_star_on_an_item_to")}
     />
   );
 }

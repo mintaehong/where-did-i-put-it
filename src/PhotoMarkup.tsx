@@ -1,3 +1,4 @@
+import { useAppLanguage, type MessageKey } from "./AppLanguage";
 import { useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,10 +8,10 @@ import { colors, screenStyles } from './theme';
 
 type Size = { width: number; height: number };
 const pens = {
-  red: { label: '빨간색', ink: '#FF3D39' },
-  yellow: { label: '노란색', ink: '#FFD400' },
-  black: { label: '검은색', ink: '#171717' },
-} satisfies Record<PhotoPenColor, { label: string; ink: string }>;
+  red: { label: "red", ink: '#FF3D39' },
+  yellow: { label: "yellow", ink: '#FFD400' },
+  black: { label: "black", ink: '#171717' },
+} satisfies Record<PhotoPenColor, { label: MessageKey; ink: string }>;
 const penColors = ['red', 'yellow', 'black'] as const;
 
 export function fitPhoto({ width, height }: Size, ratio: number): Size {
@@ -47,6 +48,7 @@ export function PhotoInk({ strokes, width, height }: { strokes: PhotoStroke[] } 
 export default function PhotoMarkup({ uri, initial, onCancel, onDone }: {
   uri: string; initial?: PhotoStroke[]; onCancel: () => void; onDone: (strokes: PhotoStroke[]) => void;
 }) {
+  const { t } = useAppLanguage();
   const [frame, setFrame] = useState<Size>({ width: 0, height: 0 });
   const [ratio, setRatio] = useState<number>();
   const [failed, setFailed] = useState(false);
@@ -89,24 +91,24 @@ export default function PhotoMarkup({ uri, initial, onCancel, onDone }: {
         edges={isIOS ? ['left', 'right'] : ['top', 'left', 'right', 'bottom']}
         style={[styles.screen, isIOS && { paddingTop: insets.top, paddingBottom: insets.bottom }]}
       >
-        <Text accessibilityRole="header" style={[screenStyles.sectionHeading, styles.heading]}>사진에 그리기</Text>
+        <Text accessibilityRole="header" style={[screenStyles.sectionHeading, styles.heading]}>{t("draw_on_photo")}</Text>
         <View testID="photo-markup-frame" style={styles.canvas} onLayout={({ nativeEvent }) => setFrame(nativeEvent.layout)}>
           <View testID="photo-markup-surface" style={size} onStartShouldSetResponder={() => Boolean(ratio) && !failed && strokes.length < 50}
             onResponderGrant={(event) => draw(event, true)} onResponderMove={(event) => draw(event)}
             onResponderRelease={finishStroke} onResponderTerminate={() => { current.current = undefined; setDrawing(undefined); }}>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <Image accessibilityLabel="그릴 사진" source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain"
+              <Image accessibilityLabel={t("photo_to_mark_up")} source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain"
                 onLoad={({ nativeEvent: { source } }) => {
                   if (source.width > 0 && source.height > 0) setRatio(source.width / source.height);
                 }} onError={() => setFailed(true)} />
               <PhotoInk strokes={drawing ? [...strokes, drawing] : strokes} {...size} />
             </View>
           </View>
-          {failed && <Text accessibilityRole="alert" style={styles.error}>사진을 불러오지 못했어요.</Text>}
+          {failed && <Text accessibilityRole="alert" style={styles.error}>{t("couldnt_load_the_photo")}</Text>}
         </View>
         <View style={styles.palette}>
           {penColors.map((color) => (
-            <Pressable key={color} accessibilityRole="button" accessibilityLabel={pens[color].label}
+            <Pressable key={color} accessibilityRole="button" accessibilityLabel={t(pens[color].label)}
               accessibilityState={{ selected: pen === color }} onPress={() => setPen(color)}
               style={[styles.penButton, pen === color && styles.selectedPen]}>
               <View style={[styles.swatch, { backgroundColor: pens[color].ink }]} />
@@ -114,12 +116,12 @@ export default function PhotoMarkup({ uri, initial, onCancel, onDone }: {
           ))}
         </View>
         <View style={styles.toolbar}>
-          <Pressable accessibilityRole="button" onPress={onCancel} style={styles.action}><Text style={styles.label}>취소</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={onCancel} style={styles.action}><Text style={styles.label}>{t("cancel")}</Text></Pressable>
           <Pressable accessibilityRole="button" disabled={!strokes.length} onPress={() => setStrokes((previous) => previous.slice(0, -1))} style={styles.action}>
-            <Text style={[styles.label, !strokes.length && styles.disabled]}>↶ 되돌리기</Text>
+            <Text style={[styles.label, !strokes.length && styles.disabled]}>{t("undo")}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={!ratio || failed} onPress={() => onDone(strokes)} style={[styles.action, styles.done]}>
-            <Text style={[styles.label, (!ratio || failed) && styles.disabled]}>완료</Text>
+            <Text style={[styles.label, (!ratio || failed) && styles.disabled]}>{t("done")}</Text>
           </Pressable>
         </View>
       </SafeAreaView>

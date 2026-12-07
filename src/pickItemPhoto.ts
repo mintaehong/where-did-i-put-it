@@ -1,12 +1,24 @@
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker';
 
+import type { MessageKey, Translate } from './AppLanguage';
+
+class PhotoPickerError extends Error {
+  constructor(readonly key: MessageKey) {
+    super(key);
+  }
+}
+
+export function photoPickerMessage(error: unknown, t: Translate) {
+  return t(error instanceof PhotoPickerError ? error.key : 'couldnt_open_the_photo');
+}
+
 export async function pickItemPhoto(source: 'camera' | 'album') {
   if (source === 'camera') {
     const permission = await requestCameraPermissionsAsync();
     if (!permission.granted) {
-      throw new Error(permission.canAskAgain
-        ? '사진을 찍으려면 카메라 권한을 허용해 주세요.'
-        : '휴대폰 설정에서 카메라 권한을 허용해 주세요.');
+      throw new PhotoPickerError(permission.canAskAgain
+        ? 'allow_camera_access_to_take_a_photo'
+        : 'allow_camera_access_in_your_phone_settings');
     }
   }
 
@@ -15,8 +27,8 @@ export async function pickItemPhoto(source: 'camera' | 'album') {
     const result = await pick({ mediaTypes: ['images'], exif: false });
     return result.canceled ? undefined : result.assets[0];
   } catch {
-    throw new Error(source === 'camera'
-      ? '카메라를 열지 못했어요. 다시 시도해 주세요.'
-      : '앨범을 열지 못했어요. 다시 시도해 주세요.');
+    throw new PhotoPickerError(source === 'camera'
+      ? 'couldnt_open_the_camera_try_again'
+      : 'couldnt_open_the_photo_library_try_again');
   }
 }

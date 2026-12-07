@@ -1,3 +1,4 @@
+import { useAppLanguage } from "../../src/AppLanguage";
 import { Link, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -17,6 +18,7 @@ export default function FolderScreen() {
 }
 
 function FolderView({ id }: { id: string }) {
+  const { t } = useAppLanguage();
   const router = useRouter();
   const navigation = useNavigation();
   const search = useLocationSearch();
@@ -48,7 +50,7 @@ function FolderView({ id }: { id: string }) {
       <ScrollView contentContainerStyle={screenStyles.content} keyboardShouldPersistTaps="never"
         scrollEnabled={!search.query} onScroll={search.onScroll} scrollEventThrottle={16}>
         {!result || result.id !== id ? (
-          <ActivityIndicator accessibilityLabel="보관 장소 불러오는 중" />
+          <ActivityIndicator accessibilityLabel={t("loading_storage_places")} />
         ) : current && result.path ? (
           <>
             <View style={styles.path}>
@@ -78,7 +80,7 @@ function FolderView({ id }: { id: string }) {
                 ? { pathname: '/storage', params: { locationId: parent.id } }
                 : { pathname: '/folder/[id]', params: { id: parent.id } });
             } : undefined}>
-              <EditableName id={id} name={current.name} inputLabel="새 폴더 이름" persistName={renameFolder} onSaved={(name) => {
+              <EditableName id={id} name={current.name} inputLabel={t("new_space_name")} persistName={renameFolder} onSaved={(name) => {
                 setResult((previous) => previous?.id === id && previous.path
                   ? { id, path: previous.path.map((folder) => folder.id === id ? { ...folder, name } : folder) }
                   : previous);
@@ -92,7 +94,7 @@ function FolderView({ id }: { id: string }) {
           </>
         ) : (
           <Text style={screenStyles.body}>
-            {result.path === null ? '보관 장소를 불러오지 못했어요.' : '보관 장소를 찾을 수 없어요.'}
+            {result.path === null ? t("couldnt_load_the_storage_place") : t("couldnt_find_the_storage_place")}
           </Text>
         )}
       </ScrollView>
@@ -111,6 +113,7 @@ function LocationTitle({ id, name, coverPath, children, onCoverSaved, onDeleted 
   onCoverSaved?: (coverPath: string) => void;
   onDeleted?: () => void;
 }) {
+  const { t } = useAppLanguage();
   const [editingCover, setEditingCover] = useState(false);
 
   return (
@@ -119,7 +122,7 @@ function LocationTitle({ id, name, coverPath, children, onCoverSaved, onDeleted 
         {onCoverSaved ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="대표 이미지 변경"
+            accessibilityLabel={t("change_cover_image")}
             onPress={() => setEditingCover(true)}
             style={({ pressed }) => pressed && styles.pressed}
           >

@@ -1,3 +1,4 @@
+import { useAppLanguage } from "../src/AppLanguage";
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Button, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -16,6 +17,7 @@ type FolderList =
 const storageTopPadding = 8;
 
 export default function StorageScreen() {
+  const { t } = useAppLanguage();
   const [result, setResult] = useState<FolderList>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const search = useLocationSearch();
@@ -73,7 +75,7 @@ export default function StorageScreen() {
             {selected && roots.length > 1 ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${selected.name} 장소 바꾸기`}
+                accessibilityLabel={t("switch_storage_place_current", selected.name)}
                 accessibilityState={{ expanded: showLocations }}
                 onPress={() => {
                   Keyboard.dismiss();
@@ -87,7 +89,7 @@ export default function StorageScreen() {
                 </View>
               </Pressable>
             ) : (
-              <Text accessibilityRole="header" style={[screenStyles.heading, styles.triggerName]}>{selected?.name ?? '보관 장소'}</Text>
+              <Text accessibilityRole="header" style={[screenStyles.heading, styles.triggerName]}>{selected?.name ?? t("storage_places")}</Text>
             )}
             {selected && (
               <DeleteFolderAction
@@ -112,18 +114,18 @@ export default function StorageScreen() {
               onLayout={search.onSearchLayout}
             />
           )}
-          {result.status === 'loading' && <ActivityIndicator accessibilityLabel="보관함 불러오는 중" />}
+          {result.status === 'loading' && <ActivityIndicator accessibilityLabel={t("loading_storage")} />}
           {result.status === 'error' && (
             <>
-              <Text style={screenStyles.body}>보관함을 불러오지 못했어요.</Text>
-              <Button title="다시 시도" onPress={() => {
+              <Text style={screenStyles.body}>{t("couldnt_load_your_storage")}</Text>
+              <Button title={t("try_again")} onPress={() => {
                 setResult({ status: 'loading' });
                 setAttempt((previous) => previous + 1);
               }} />
             </>
           )}
           {result.status === 'ready' && !selected && (
-            <Text style={screenStyles.body}>아직 등록된 보관 장소가 없어요.</Text>
+            <Text style={screenStyles.body}>{t("you_havent_added_any_storage_places_yet")}</Text>
           )}
           {selected && (
             <View style={[styles.collections, query !== '' && styles.dimmedCollections]}>
@@ -136,7 +138,7 @@ export default function StorageScreen() {
         )}
         {showLocations && (
           <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={closeLocations}>
-            <Pressable accessibilityRole="button" accessibilityLabel="장소 목록 닫기" style={StyleSheet.absoluteFill} onPress={closeLocations} />
+            <Pressable accessibilityRole="button" accessibilityLabel={t("close_place_list")} style={StyleSheet.absoluteFill} onPress={closeLocations} />
             <View pointerEvents="box-none" style={[styles.menuPosition, { top: menuTop }]}>
               <View style={styles.menu}>
                 <ScrollView style={styles.locationList}>

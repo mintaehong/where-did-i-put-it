@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
 
@@ -17,6 +18,7 @@ export default function EditableName({ id, name, inputLabel, inputStyle, persist
   startEditing?: boolean;
   onCancel?: () => void;
 }) {
+  const { t } = useAppLanguage();
   const [draft, setDraft] = useState(startEditing ? name : undefined);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -45,7 +47,7 @@ export default function EditableName({ id, name, inputLabel, inputStyle, persist
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={name + ' 이름 변경'}
+        accessibilityLabel={t("rename_place", name)}
         onPress={() => setDraft(name)}
         style={({ pressed }) => [styles.title, pressed && styles.titlePressed]}
       >
@@ -70,7 +72,7 @@ export default function EditableName({ id, name, inputLabel, inputStyle, persist
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="이름 저장"
+          accessibilityLabel={t("save_name")}
           disabled={!canSave}
           onPress={save}
           style={({ pressed }) => [
@@ -83,7 +85,7 @@ export default function EditableName({ id, name, inputLabel, inputStyle, persist
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="취소"
+          accessibilityLabel={t("cancel")}
           disabled={saving}
           onPress={() => {
             setDraft(undefined);
@@ -99,7 +101,7 @@ export default function EditableName({ id, name, inputLabel, inputStyle, persist
           <Text style={styles.cancelIcon}>×</Text>
         </Pressable>
       </View>
-      {error && <Text accessibilityRole="alert">이름을 저장하지 못했어요. 다시 시도해 주세요.</Text>}
+      {error && <Text accessibilityRole="alert">{t("couldnt_save_the_name_try_again")}</Text>}
     </View>
   );
 }

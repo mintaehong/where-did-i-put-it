@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Link } from 'expo-router';
 import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
@@ -23,17 +24,17 @@ const gripKnobSize = 16;
 const gripGutter = gripTouchSize / 2;
 const maxSharedPreviewHeight = 320;
 const moveActions = [
-  { name: 'left', label: '왼쪽으로 옮기기', x: -16, y: 0 },
-  { name: 'right', label: '오른쪽으로 옮기기', x: 16, y: 0 },
-  { name: 'up', label: '위로 옮기기', x: 0, y: -16 },
-  { name: 'down', label: '아래로 옮기기', x: 0, y: 16 },
-];
+  { name: 'left', label: "move_left", x: -16, y: 0 },
+  { name: 'right', label: "move_right", x: 16, y: 0 },
+  { name: 'up', label: "move_up", x: 0, y: -16 },
+  { name: 'down', label: "move_down", x: 0, y: 16 },
+] as const;
 const resizeActions = [
-  { name: 'wider', label: '너비 늘리기', x: 16, y: 0 },
-  { name: 'narrower', label: '너비 줄이기', x: -16, y: 0 },
-  { name: 'taller', label: '높이 늘리기', x: 0, y: 16 },
-  { name: 'shorter', label: '높이 줄이기', x: 0, y: -16 },
-];
+  { name: 'wider', label: "increase_width", x: 16, y: 0 },
+  { name: 'narrower', label: "decrease_width", x: -16, y: 0 },
+  { name: 'taller', label: "increase_height", x: 0, y: 16 },
+  { name: 'shorter', label: "decrease_height", x: 0, y: -16 },
+] as const;
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
 const fitSize = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -49,16 +50,16 @@ type OutlineDrag = {
   limits: ReturnType<typeof outlineLimits>;
 };
 const corners = [
-  { id: 'topLeft', left: true, top: true, label: '왼쪽 위 모서리' },
-  { id: 'topRight', left: false, top: true, label: '오른쪽 위 모서리' },
-  { id: 'bottomLeft', left: true, top: false, label: '왼쪽 아래 모서리' },
-  { id: 'bottomRight', left: false, top: false, label: '오른쪽 아래 모서리' },
+  { id: 'topLeft', left: true, top: true, label: "top_left_corner" },
+  { id: 'topRight', left: false, top: true, label: "top_right_corner" },
+  { id: 'bottomLeft', left: true, top: false, label: "bottom_left_corner" },
+  { id: 'bottomRight', left: false, top: false, label: "bottom_right_corner" },
 ] as const;
 const walls = [
-  { id: 'left', axis: 'x', side: -1, label: '왼쪽 벽' },
-  { id: 'right', axis: 'x', side: 1, label: '오른쪽 벽' },
-  { id: 'top', axis: 'y', side: -1, label: '위쪽 벽' },
-  { id: 'bottom', axis: 'y', side: 1, label: '아래 벽' },
+  { id: 'left', axis: 'x', side: -1, label: "left_wall" },
+  { id: 'right', axis: 'x', side: 1, label: "right_wall" },
+  { id: 'top', axis: 'y', side: -1, label: "top_wall" },
+  { id: 'bottom', axis: 'y', side: 1, label: "bottom_wall" },
 ] as const;
 
 function cutSize(outline: FolderOutline, corner: OutlineCorner) {
@@ -142,6 +143,7 @@ export default function SpaceLayout({ folders: allFolders, floors, parentId, pre
   onClose: () => void;
   onSaved: (layouts: FloorLayoutChange[], newFloors: number[], selected: number, deletions: FloorLayoutDeletion[], renumbered?: Map<number, number>) => void;
 }) {
+  const { t } = useAppLanguage();
   const { width: windowWidth } = useWindowDimensions();
   const [width, setWidth] = useState<number>();
   const [previewZoom, setPreviewZoom] = useState(1);
@@ -558,14 +560,14 @@ export default function SpaceLayout({ folders: allFolders, floors, parentId, pre
         const { start, end } = wallSpan(cuts, axis, side, vertical ? boardHeight : boardWidth);
         const midpoint = (start + end) / 2;
         return {
-          id, label, corner: false,
+          id, label: t(label), corner: false,
           x: vertical ? (side < 0 ? 0 : boardWidth) : midpoint,
           y: vertical ? midpoint : (side < 0 ? 0 : boardHeight),
           stepX: vertical ? 20 * side : 0, stepY: vertical ? 0 : 20 * side,
         };
       }),
       ...cuts.map((cut) => ({
-        id: cut.id, label: cut.label, corner: true,
+        id: cut.id, label: t(cut.label), corner: true,
         x: cut.left ? cut.width : boardWidth - cut.width, y: cut.top ? cut.height : boardHeight - cut.height,
         stepX: cut.left ? 20 : -20, stepY: cut.top ? 20 : -20,
       })),
@@ -627,7 +629,7 @@ export default function SpaceLayout({ folders: allFolders, floors, parentId, pre
           <SafeAreaView style={styles.editor} accessibilityViewIsModal>
             <View style={styles.editorContent} accessibilityElementsHidden={confirmFloorDelete}
               importantForAccessibility={confirmFloorDelete ? 'no-hide-descendants' : 'auto'}>
-              <Text accessibilityRole="header" style={[screenStyles.sectionHeading, styles.editorTitle]}>배치 편집</Text>
+              <Text accessibilityRole="header" style={[screenStyles.sectionHeading, styles.editorTitle]}>{t("edit_layout")}</Text>
               <View style={styles.workspace}>
                 <ZoomSlider zoom={zoom} disabled={saving || draggingOutline} onChange={setZoom} />
                 <View style={styles.editorMap}>
@@ -642,51 +644,51 @@ export default function SpaceLayout({ folders: allFolders, floors, parentId, pre
                         {renderBoard(true)}
                         {renderOutlineGrips()}
                       </View>
-                      {blocked && <Text accessibilityRole="alert" style={styles.wallHint}>벽과 겹치는 공간을 이 화면에서 끌어 옮겨 주세요.</Text>}
+                      {blocked && <Text accessibilityRole="alert" style={styles.wallHint}>{t("drag_any_spaces_that_overlap_a_wall")}</Text>}
                     </View>
                     {floorNumbers.length > 1 && (
                       <View style={styles.movePanel}>
-                        <Text numberOfLines={1} style={styles.moveName}>{selectedFolder ? `옮길 층 · ${selectedFolder.name}` : '옮길 공간을 선택하세요'}</Text>
+                        <Text numberOfLines={1} style={styles.moveName}>{selectedFolder ? t("move_to_another_floor", selectedFolder.name) : t("select_a_space_to_move")}</Text>
                         {selectedFolder && (
                           <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.moveOptions}>
                             {floorNumbers.filter((number) => number !== floorNumber).map((number) => {
                               const displayed = displayedNumbers?.get(number) ?? number;
                               return (
-                                <Pressable key={number} accessibilityRole="button" accessibilityLabel={`${displayed}층으로 이동`}
+                                <Pressable key={number} accessibilityRole="button" accessibilityLabel={t("move_to_floor", displayed)}
                                   disabled={saving || draggingOutline} onPress={() => moveToFloor(number)} style={styles.edit}>
-                                  <Text style={styles.label}>{displayed}층</Text>
+                                  <Text style={styles.label}>{t("floor_2", displayed)}</Text>
                                 </Pressable>
                               );
                             })}
                           </ScrollView>
                         )}
-                        {selectedFolder && moveError && <Text accessibilityRole="alert" style={screenStyles.body}>옮길 층에 빈 자리가 없어요.</Text>}
+                        {selectedFolder && moveError && <Text accessibilityRole="alert" style={screenStyles.body}>{t("theres_no_room_on_that_floor")}</Text>}
                       </View>
                     )}
                   </View>
                 </View>
               </View>
-              {error && <Text accessibilityRole="alert" style={screenStyles.body}>배치를 저장하지 못했어요. 다시 시도해 주세요.</Text>}
+              {error && <Text accessibilityRole="alert" style={screenStyles.body}>{t("couldnt_save_the_layout_try_again")}</Text>}
               <View style={styles.editorFooter}>
                 {floorNumber > 1 && (
                   <Pressable accessibilityRole="button" disabled={saving || draggingOutline} onPress={deleteFloor}
                     style={[styles.edit, styles.deleteFloorButton]}>
-                    <Text style={[styles.label, styles.deleteFloorLabel]}>{displayedFloor}층 삭제</Text>
+                    <Text style={[styles.label, styles.deleteFloorLabel]}>{t("delete_floor", displayedFloor)}</Text>
                   </Pressable>
                 )}
                 <Pressable accessibilityRole="button" disabled={saving || draggingOutline} onPress={finish} style={[styles.edit, styles.done]}>
-                  <Text style={styles.label}>{saving ? '저장 중' : '완료'}</Text>
+                  <Text style={styles.label}>{saving ? t("saving") : t("done")}</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" disabled={saving} onPress={cancel} style={styles.edit}>
-                  <Text style={styles.label}>취소</Text>
+                  <Text style={styles.label}>{t("cancel")}</Text>
                 </Pressable>
               </View>
             </View>
             <DeleteConfirmation presentation="overlay" visible={confirmFloorDelete} busy={saving || draggingOutline}
-              title={folders.length ? `${displayedFloor}층의 공간도 모두 삭제할까요?` : `${displayedFloor}층을 삭제할까요?`}
-              message={folders.length ? `완료를 누르면 이 층의 공간 ${folders.length}개와 그 안의 하위 공간, 물건, 사진이 함께 삭제돼요.`
-                : '배치 편집에서 완료를 누르면 이 층이 삭제돼요.'}
-              confirmLabel="삭제"
+              title={folders.length ? t("delete_floor_and_all_its_spaces", displayedFloor) : t("delete_floor_2", displayedFloor)}
+              message={folders.length ? t("tap_done_to_delete_all_spaces_on", folders.length)
+                : t("this_floor_will_be_deleted_when_you")}
+              confirmLabel={t("delete_2")}
               onCancel={() => setConfirmFloorDelete(false)} onConfirm={deleteFloor} />
           </SafeAreaView>
         </Modal>
@@ -740,6 +742,7 @@ function OutlineGuide({ ref, scale }: { ref: Ref<OutlineGuideHandle>; scale: num
 }
 
 function ZoomSlider({ zoom, disabled, onChange }: { zoom: number; disabled: boolean; onChange: (value: number) => void }) {
+  const { t } = useAppLanguage();
   const trackInset = 12;
   const [width, setWidth] = useState(0);
   const origin = useRef<number | undefined>(undefined);
@@ -755,7 +758,7 @@ function ZoomSlider({ zoom, disabled, onChange }: { zoom: number; disabled: bool
   return (
     <View style={styles.zoomRow}>
       <ZoomButton increase={false} disabled={disabled || zoom <= minZoom} onPress={() => onChange(fitSize(zoom - 0.1, minZoom, 1))} />
-      <View accessible accessibilityRole="adjustable" accessibilityLabel="배치도 배율"
+      <View accessible accessibilityRole="adjustable" accessibilityLabel={t("layout_zoom")}
         accessibilityState={{ disabled }} accessibilityValue={{ min: 45, max: 100, now: percent }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={({ nativeEvent }) => {
@@ -789,8 +792,9 @@ function ZoomSlider({ zoom, disabled, onChange }: { zoom: number; disabled: bool
 }
 
 function ZoomButton({ increase, disabled, onPress }: { increase: boolean; disabled: boolean; onPress: () => void }) {
+  const { t } = useAppLanguage();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={increase ? '배치도 확대' : '배치도 축소'}
+    <Pressable accessibilityRole="button" accessibilityLabel={increase ? t("zoom_in") : t("zoom_out")}
       disabled={disabled} onPress={onPress} style={[styles.zoomButton, disabled && styles.zoomButtonDisabled]}>
       <View pointerEvents="none" style={styles.zoomIcon}>
         <View style={styles.zoomLens}>
@@ -842,6 +846,7 @@ function OutlineGrip({ part, label, corner, x, y, hitSize, stepX, stepY, scale, 
   onDrop: (part: OutlinePart, dx: number, dy: number) => void;
   onCancel: (part: OutlinePart) => void;
 }) {
+  const { t } = useAppLanguage();
   const drag = useRef<{ x: number; y: number; scale: number; dx: number; dy: number; frame?: number } | undefined>(undefined);
   const move = useRef(onMove);
   move.current = onMove;
@@ -884,8 +889,8 @@ function OutlineGrip({ part, label, corner, x, y, hitSize, stepX, stepY, scale, 
         onCancel(part);
       }}
       onResponderTerminationRequest={() => false}
-      accessibilityActions={[{ name: 'increment', label: corner ? '모서리 들이기' : '벽 늘리기' },
-        { name: 'decrement', label: corner ? '모서리 펴기' : '벽 줄이기' }]}
+      accessibilityActions={[{ name: 'increment', label: corner ? t("indent_corner") : t("extend_wall") },
+        { name: 'decrement', label: corner ? t("restore_corner") : t("shorten_wall") }]}
       onAccessibilityAction={({ nativeEvent }) => {
         if (saving) return;
         const direction = nativeEvent.actionName === 'increment' ? 1 : -1;
@@ -904,6 +909,7 @@ function SpaceTile({ folder, width, height, x, y, horizontalTravel, verticalTrav
   editing: boolean; selected: boolean; saving: boolean; scale: number; onSelect: () => void; onMove: (dx: number, dy: number) => void;
   onResize: (dx: number, dy: number) => void;
 }) {
+  const { t } = useAppLanguage();
   const drag = useTileDrag(editing && !saving, scale, onSelect, onMove);
   const resize = useTileDrag(editing && !saving, scale, onSelect, onResize);
   const liveWidth = fitSize(width + (resize.offset?.x ?? 0), minTileWidth, width + horizontalTravel - x);
@@ -930,8 +936,8 @@ function SpaceTile({ folder, width, height, x, y, horizontalTravel, verticalTrav
         <>
         <View {...drag.handlers} accessible accessibilityLabel={folder.name}
           accessibilityState={{ selected }}
-          accessibilityValue={{ text: `너비 ${Math.round(liveWidth)}, 높이 ${Math.round(liveHeight)}` }}
-          accessibilityActions={[{ name: 'activate', label: '공간 선택' }, ...moveActions, ...resizeActions]}
+          accessibilityValue={{ text: t("width_height", Math.round(liveWidth), Math.round(liveHeight)) }}
+          accessibilityActions={[{ name: 'activate', label: t("select_space") }, ...[...moveActions, ...resizeActions].map(({ name, label }) => ({ name, label: t(label) }))]}
           onAccessibilityAction={({ nativeEvent }) => {
             if (saving) return;
             const direction = moveActions.find(({ name }) => name === nativeEvent.actionName);

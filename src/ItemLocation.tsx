@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Link } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -20,6 +21,7 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
   onMoved: (folder: Location, path: Location[]) => void;
   disabled?: boolean;
 }) {
+  const { t } = useAppLanguage();
   const [pickerOpen, setPickerOpen] = useState(false);
   const locationHref = !itemId || !folderId || path.length === 0 ? null : path.length === 1
     ? { pathname: '/storage' as const, params: { locationId: folderId } }
@@ -31,7 +33,7 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
         <View style={styles.folderTab} />
         <View style={styles.folderOutline} />
       </View>
-      <Text style={styles.pathText}>{locationLabel || (itemId ? '보관 위치를 찾을 수 없어요.' : '물건을 둘 곳을 선택해 주세요.')}</Text>
+      <Text style={styles.pathText}>{locationLabel || (itemId ? t("couldnt_find_the_storage_location") : t("choose_where_to_put_your_items"))}</Text>
       {locationHref && <Text style={styles.pathChevron}>›</Text>}
     </View>
   );
@@ -39,10 +41,10 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
   return (
     <View style={styles.card}>
       <View style={styles.titleRow}>
-        <Text accessibilityRole="header" style={styles.label}>보관 위치</Text>
+        <Text accessibilityRole="header" style={styles.label}>{t("storage_location")}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={folderId ? '위치 이동' : '보관 위치 선택'}
+          accessibilityLabel={folderId ? t("move_item") : t("choose_a_storage_location")}
           disabled={disabled}
           onPress={() => {
             Keyboard.dismiss();
@@ -50,14 +52,14 @@ export default function ItemLocation({ itemId, folderId, path, onMoved, disabled
           }}
           style={({ pressed }) => [styles.changeLocation, (pressed || disabled) && styles.dimmed]}
         >
-          <Text style={styles.changeLabel}>{folderId ? '위치 이동' : '선택'}</Text>
+          <Text style={styles.changeLabel}>{folderId ? t("move_item") : t("select")}</Text>
         </Pressable>
       </View>
       {locationHref ? (
         <Link href={locationHref} asChild>
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={`위치 열기, ${locationLabel}`}
+            accessibilityLabel={t("open_location", locationLabel)}
           >
             {locationContent}
           </Pressable>
@@ -91,6 +93,7 @@ function LocationPicker({ itemId, folderId, path, onCancel, onSaved, disabled }:
   onSaved: (folder: Location, path: Location[]) => void;
   disabled?: boolean;
 }) {
+  const { t } = useAppLanguage();
   const [folders, setFolders] = useState<FolderTree | null>();
   const [expanded, setExpanded] = useState(() => new Set(path.map((folder) => folder.id)));
   const [selection, setSelection] = useState(path);
@@ -169,19 +172,19 @@ function LocationPicker({ itemId, folderId, path, onCancel, onSaved, disabled }:
       <View style={styles.overlay}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
         <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet} accessibilityViewIsModal>
-          <Text accessibilityRole="header" style={styles.sheetTitle}>{itemId ? '옮길 위치 선택' : '보관 위치 선택'}</Text>
+          <Text accessibilityRole="header" style={styles.sheetTitle}>{itemId ? t("choose_where_to_move_the_item") : t("choose_a_storage_location")}</Text>
           <ScrollView style={styles.locationList}>
             {folders === undefined ? (
-              <ActivityIndicator accessibilityLabel="보관 위치 불러오는 중" style={styles.listStatus} />
+              <ActivityIndicator accessibilityLabel={t("loading_storage_location")} style={styles.listStatus} />
             ) : folders === null ? (
               <Pressable accessibilityRole="button" onPress={() => {
                 setFolders(undefined);
                 setAttempt((value) => value + 1);
               }} style={styles.row}>
-                <Text style={styles.action}>보관 위치 다시 불러오기</Text>
+                <Text style={styles.action}>{t("reload_storage_locations")}</Text>
               </Pressable>
             ) : rows.length === 0 ? (
-              <Text style={[styles.listStatus, screenStyles.body]}>보관 장소가 없어요.</Text>
+              <Text style={[styles.listStatus, screenStyles.body]}>{t("there_are_no_storage_places")}</Text>
             ) : rows.map(({ folder, parents, hasChildren }) => {
               const isExpanded = expanded.has(folder.id);
               const isCurrent = folder.id === folderId;
@@ -190,7 +193,7 @@ function LocationPicker({ itemId, folderId, path, onCancel, onSaved, disabled }:
                 <View key={folder.id} style={[styles.treeRow, isSelected && styles.selectedRow, { paddingLeft: Math.min(parents.length, 5) * 14 }]}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={isCurrent ? folder.name + ', 현재 보관 위치' : folder.name}
+                    accessibilityLabel={isCurrent ? t("current_storage_location", folder.name) : folder.name}
                     accessibilityState={{ selected: isSelected }}
                     disabled={busy}
                     onPress={() => {
@@ -200,13 +203,13 @@ function LocationPicker({ itemId, folderId, path, onCancel, onSaved, disabled }:
                     style={styles.selectLocation}
                   >
                     <Text style={[styles.folderName, parents.length === 0 && styles.rootName]}>{folder.name}</Text>
-                    {isCurrent && <Text style={styles.currentBadge}>현재</Text>}
+                    {isCurrent && <Text style={styles.currentBadge}>{t("current")}</Text>}
                     {isSelected && <Text style={styles.checkmark}>✓</Text>}
                   </Pressable>
                   {hasChildren ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={folder.name + (isExpanded ? ' 하위 위치 접기' : ' 하위 위치 펼치기')}
+                      accessibilityLabel={t(isExpanded ? "collapse_nested_spaces" : "expand_nested_spaces", folder.name)}
                       accessibilityState={{ expanded: isExpanded }}
                       disabled={busy}
                       onPress={() => toggle(folder)}
@@ -222,14 +225,14 @@ function LocationPicker({ itemId, folderId, path, onCancel, onSaved, disabled }:
           <View style={styles.sheetFooter}>
             {selected && (
               <View style={styles.destination}>
-                <Text style={styles.destinationLabel}>{selected.id === folderId ? '현재 위치' : '선택한 위치'}</Text>
+                <Text style={styles.destinationLabel}>{selected.id === folderId ? t("current_location") : t("selected_location")}</Text>
                 <Text style={styles.destinationPath}>{pathLabel(selection)}</Text>
               </View>
             )}
-            {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>물건을 옮기지 못했어요. 다시 시도해 주세요.</Text>}
+            {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>{t("couldnt_move_the_item_try_again")}</Text>}
             <View style={styles.actions}>
               <Pressable accessibilityRole="button" disabled={busy} onPress={close} style={styles.row}>
-                <Text style={styles.action}>{itemId ? '이동 취소' : '선택 취소'}</Text>
+                <Text style={styles.action}>{itemId ? t("cancel_move") : t("cancel_selection")}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -237,7 +240,7 @@ function LocationPicker({ itemId, folderId, path, onCancel, onSaved, disabled }:
                 onPress={save}
                 style={[styles.row, styles.save, cannotSelect && styles.dimmed]}
               >
-                <Text style={styles.saveText}>{saving ? '옮기는 중' : itemId ? '여기로 옮기기' : '이 위치 선택'}</Text>
+                <Text style={styles.saveText}>{saving ? t("moving") : itemId ? t("move_here") : t("select_this_location")}</Text>
               </Pressable>
             </View>
           </View>

@@ -1,7 +1,9 @@
+import { useAppLanguage } from "../src/AppLanguage";
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AppLanguageProvider } from '../src/AppLanguage';
 import BottomNavigation, { TabIcon } from '../src/BottomNavigation';
 import dismissKeyboardIfOpen from '../src/dismissKeyboardIfOpen';
 import { features } from '../src/features';
@@ -9,6 +11,15 @@ import { tabSlideSide } from '../src/TabSlide';
 import { colors } from '../src/theme';
 
 export default function RootLayout() {
+  return (
+    <AppLanguageProvider>
+      <AppStack />
+    </AppLanguageProvider>
+  );
+}
+
+function AppStack() {
+  const { t } = useAppLanguage();
   const router = useRouter();
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
 
@@ -28,7 +39,7 @@ export default function RootLayout() {
           headerBackButtonDisplayMode: 'minimal',
           headerBackVisible: !keyboardVisible,
           headerLeft: keyboardVisible ? ({ canGoBack }) => canGoBack && (
-            <Pressable accessibilityRole="button" accessibilityLabel="뒤로 가기"
+            <Pressable accessibilityRole="button" accessibilityLabel={t("go_back")}
               onPress={() => { if (!dismissKeyboardIfOpen()) router.back(); }} style={styles.homeButton}>
               <View style={styles.backIcon} />
             </Pressable>
@@ -39,11 +50,13 @@ export default function RootLayout() {
             : 'default',
         })}
       >
-        <Stack.Screen name="index" options={{ title: '어디 뒀지?', headerShown: false }} />
-        <Stack.Screen name="storage" options={{ title: '보관함' }} />
+        <Stack.Screen name="index" options={{ title: t("where_did_i_put_it"), headerShown: false }} />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="language" />
+        <Stack.Screen name="storage" options={{ title: t("storage") }} />
         <Stack.Screen name="ask" options={{
           headerShown: features.ask,
-          title: '엄마에게 물어보기',
+          title: t("ask_mom"),
           headerStyle: { backgroundColor: colors.surface },
           headerTintColor: '#242422',
           headerShadowVisible: true,
@@ -51,18 +64,18 @@ export default function RootLayout() {
           headerLeft: () => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="홈으로 돌아가기"
+              accessibilityLabel={t("back_to_home")}
               onPress={() => { if (!dismissKeyboardIfOpen()) router.dismissTo('/'); }}
               style={({ pressed }) => [styles.homeButton, pressed && styles.homeButtonPressed]}
             >
               <TabIcon path="/" color={colors.text} />
-              <Text style={styles.homeLabel}>홈</Text>
+              <Text style={styles.homeLabel}>{t("home")}</Text>
             </Pressable>
           ),
         }} />
-        <Stack.Screen name="folder/[id]" dangerouslySingular options={{ title: '보관 장소' }} />
-        <Stack.Screen name="item/new" options={{ title: '물건 추가' }} />
-        <Stack.Screen name="item/[id]" options={{ title: '물건 상세' }} />
+        <Stack.Screen name="folder/[id]" dangerouslySingular options={{ title: t("storage_places") }} />
+        <Stack.Screen name="item/new" options={{ title: t("add_items") }} />
+        <Stack.Screen name="item/[id]" options={{ title: t("item_details") }} />
       </Stack>
       <BottomNavigation />
     </View>

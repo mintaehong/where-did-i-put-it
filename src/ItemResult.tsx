@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Link } from 'expo-router';
 import { Image, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -11,6 +12,7 @@ export default function ItemResult({ item, variant, highlight }: {
   variant?: 'conversation';
   highlight?: string;
 }) {
+  const { t } = useAppLanguage();
   const isConversation = variant === 'conversation';
   const escaped = highlight?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const nameParts = escaped ? item.name.split(new RegExp(`(${escaped})`, 'iu')) : [item.name];
@@ -22,7 +24,7 @@ export default function ItemResult({ item, variant, highlight }: {
             {item.photoPath ? (
               <Image
                 accessible={false}
-                accessibilityLabel={`${item.name} 사진`}
+                accessibilityLabel={t("photo_of", item.name)}
                 source={{ uri: itemPhotoUri(item.photoPath) }}
                 style={styles.photo}
                 resizeMode="cover"
@@ -38,7 +40,7 @@ export default function ItemResult({ item, variant, highlight }: {
               ))}
             </Text>
             <Text style={styles.path} numberOfLines={isConversation ? undefined : 1}>
-              {item.path.length ? item.path.map((folder) => folder.name).join(' › ') : '보관 위치를 찾을 수 없어요.'}
+              {item.path.length ? item.path.map((folder) => folder.name).join(' › ') : t("couldnt_find_the_storage_location")}
             </Text>
             <ItemDates createdAt={item.createdAt} updatedAt={item.updatedAt} stacked={!isConversation} />
           </View>

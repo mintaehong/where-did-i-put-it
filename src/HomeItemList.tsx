@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +15,7 @@ export default function HomeItemList({ title, loadItems, emptyTitle, emptyHint }
   emptyTitle: string;
   emptyHint?: string;
 }) {
+  const { t } = useAppLanguage();
   const [items, setItems] = useState<ListedItems>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -36,7 +38,7 @@ export default function HomeItemList({ title, loadItems, emptyTitle, emptyHint }
     const root = item.path[0];
     const group = places.get(root?.id);
     if (group) group.items.push(item);
-    else places.set(root?.id, { name: root?.name ?? '보관 위치 미확인', items: [item] });
+    else places.set(root?.id, { name: root?.name ?? t("location_unknown"), items: [item] });
   }
 
   return (
@@ -48,10 +50,10 @@ export default function HomeItemList({ title, loadItems, emptyTitle, emptyHint }
           setItems(undefined);
           setAttempt((previous) => previous + 1);
         }} style={styles.empty}>
-          <Text style={screenStyles.body}>물건을 불러오지 못했어요. 다시 시도</Text>
+          <Text style={screenStyles.body}>{t("couldnt_load_items_try_again")}</Text>
         </Pressable>
       ) : !items ? (
-        <ActivityIndicator accessibilityLabel="물건 불러오는 중" />
+        <ActivityIndicator accessibilityLabel={t("loading_items")} />
       ) : items.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>{emptyTitle}</Text>

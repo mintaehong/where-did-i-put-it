@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useFocusEffect } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useCallback, useContext, useRef, useState } from 'react';
@@ -51,7 +52,8 @@ export default function ItemSearch({ locationName, input, onChangeInput, onLayou
   onChangeInput: (value: string) => void;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
-  const searchLabel = `${locationName}에서 물건 찾기`;
+  const { t } = useAppLanguage();
+  const searchLabel = t("find_items_in", locationName);
   return (
     <View onLayout={onLayout}>
       <View style={styles.searchBar}>
@@ -70,7 +72,7 @@ export default function ItemSearch({ locationName, input, onChangeInput, onLayou
           style={styles.input}
         />
         {input !== '' && (
-          <Pressable accessibilityRole="button" accessibilityLabel="검색어 지우기" onPress={() => onChangeInput('')} style={styles.clearButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("clear_search")} onPress={() => onChangeInput('')} style={styles.clearButton}>
             <Text style={styles.clearIcon}>×</Text>
           </Pressable>
         )}
@@ -80,6 +82,7 @@ export default function ItemSearch({ locationName, input, onChangeInput, onLayou
 }
 
 export function ItemSearchResults({ locationId, query }: { locationId: string; query: string }) {
+  const { t } = useAppLanguage();
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{
     query: string;
@@ -106,18 +109,18 @@ export function ItemSearchResults({ locationId, query }: { locationId: string; q
     <View style={styles.resultsPanel}>
       <ScrollView style={styles.resultScroll} keyboardShouldPersistTaps="never">
         {!result ? (
-          <ActivityIndicator accessibilityLabel="물건 찾는 중" style={styles.loading} />
+          <ActivityIndicator accessibilityLabel={t("looking_for_items")} style={styles.loading} />
         ) : result.items === null ? (
           <Pressable accessibilityRole="button" onPress={() => {
             setResponse(undefined);
             setAttempt((value) => value + 1);
           }} style={styles.result}>
-            <Text style={styles.message}>검색하지 못했어요. 다시 시도</Text>
+            <Text style={styles.message}>{t("search_failed_try_again")}</Text>
           </Pressable>
         ) : result.items.length === 0 ? (
           <View style={styles.empty} accessibilityLiveRegion="polite">
-            <Text style={styles.emptyTitle}>이 장소에서 찾는 물건이 없어요.</Text>
-            <Text style={styles.message}>다른 이름으로 검색해 보세요.</Text>
+            <Text style={styles.emptyTitle}>{t("no_matching_items_in_this_place")}</Text>
+            <Text style={styles.message}>{t("try_searching_for_a_different_name")}</Text>
           </View>
         ) : result.items.map((item, index) => (
           <View key={item.id} style={index > 0 && styles.resultDivider}>

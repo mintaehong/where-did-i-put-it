@@ -1,3 +1,4 @@
+import { File, Paths } from 'expo-file-system';
 import { launchCameraAsync, launchImageLibraryAsync, PermissionStatus, requestCameraPermissionsAsync } from 'expo-image-picker';
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
@@ -14,6 +15,8 @@ import NewItemScreen from '../app/item/new';
 import RecentScreen from '../app/recent';
 import NewPlaceScreen from '../app/place/new';
 import StorageScreen from '../app/storage';
+import LanguageScreen from '../app/language';
+import SettingsScreen from '../app/settings';
 import { readPhotoMarks, savePhotoMarks } from '../src/itemPhotoFiles';
 import { createChildFolder, createRootFolder, deleteChildFolder, deleteRootFolder, listChildFolders, listFolderFloors, listRootChildFolders, listRootFolders, renameFolder, saveFolderLayouts, updateFolderCover } from '../src/db/folders';
 import { askForItems, attachItemPhoto, createItem, createItems, deleteItem, getItemDetails, listFavoriteItems, listItems, listRecentItems, listRecentItemsByLocation, moveItem, removeItemPhoto, renameItem, replaceItemPhoto, saveItemNote, searchItems, setItemFavorite } from '../src/db/items';
@@ -49,6 +52,43 @@ jest.mock('../src/itemPhotoFiles', () => ({
   readPhotoMarks: jest.fn(async () => []),
   savePhotoMarks: jest.fn(async () => {}),
 }));
+
+beforeEach(() => {
+  const options = new Intl.DateTimeFormat().resolvedOptions();
+  jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ ...options, locale: 'ko-KR' });
+});
+
+afterEach(() => {
+  const preference = new File(Paths.document, 'app-language.txt');
+  if (preference.exists) preference.delete();
+  jest.restoreAllMocks();
+});
+
+test('English applies across settings, home and storage while preserving saved names', async () => {
+  jest.mocked(listRootFolders).mockResolvedValue([{ id: 'home', name: '우리 집' }]);
+  await renderRouter({
+    _layout: RootLayout,
+    index: HomeScreen,
+    settings: SettingsScreen,
+    language: LanguageScreen,
+    storage: StorageScreen,
+  }, { initialUrl: '/language' });
+
+  await fireEvent.press(await screen.findByRole('radio', { name: 'English' }));
+  expect(screen.getByRole('radio', { name: 'English', checked: true })).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'System default' })).toBeOnTheScreen();
+  expect(new File(Paths.document, 'app-language.txt').textSync()).toBe('en');
+
+  await act(() => { router.replace('/settings'); });
+  expect(await screen.findByRole('button', { name: 'Contact us' })).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Home' }));
+  expect(await screen.findByRole('header', { name: 'Where Did I Put It?' })).toBeOnTheScreen();
+  expect(await screen.findByRole('link', { name: 'Open 우리 집' })).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Storage' }));
+  expect(await screen.findByPlaceholderText('Find items in 우리 집')).toBeOnTheScreen();
+});
 
 test('홈에서 자주 찾는 물건을 열고 별표를 해제하면 목록에서 사라진다', async () => {
   const home = { id: 'home', name: '우리 집' };

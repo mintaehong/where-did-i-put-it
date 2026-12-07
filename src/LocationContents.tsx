@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -6,11 +7,12 @@ import FolderItems from './FolderItems';
 import { colors } from './theme';
 
 export default function LocationContents({ id, name }: { id: string; name: string }) {
+  const { t } = useAppLanguage();
   const [tab, setTab] = useState<'items' | 'spaces'>('items');
   const [spaceCount, setSpaceCount] = useState<number>();
   const tabs = [
-    { id: 'items', label: '물건' },
-    { id: 'spaces', label: spaceCount === undefined ? '안쪽 공간' : `안쪽 공간 ${spaceCount}` },
+    { id: 'items', label: t("items") },
+    { id: 'spaces', label: spaceCount === undefined ? t("spaces_6") : t("spaces_7", spaceCount) },
   ] as const;
   return (
     <View style={styles.contents}>

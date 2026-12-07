@@ -1,19 +1,23 @@
+import { useAppLanguage, type MessageKey } from "./AppLanguage";
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from './theme';
 
 const sortOptions = [
-  { id: 'newest', label: '최근 등록순' },
-  { id: 'oldest', label: '오래된 등록순' },
-  { id: 'name', label: '이름순' },
+  { id: 'newest', label: "newest_first" },
+  { id: 'oldest', label: "oldest_first" },
+  { id: 'name', label: "name" },
 ] as const;
 export type CollectionSort = typeof sortOptions[number]['id'];
-const nameCollator = new Intl.Collator('ko-KR', { numeric: true, sensitivity: 'base' });
 
-export function sortCollection<Row extends { name: string }>(rows: Row[], sort: CollectionSort) {
+
+export function sortCollection<Row extends { name: string }>(rows: Row[], sort: CollectionSort, language = 'ko') {
   if (sort === 'newest') return rows.slice().reverse();
-  if (sort === 'name') return rows.slice().sort((first, second) => nameCollator.compare(first.name, second.name));
+  if (sort === 'name') {
+    const collator = new Intl.Collator(language, { numeric: true, sensitivity: 'base' });
+    return rows.slice().sort((first, second) => collator.compare(first.name, second.name));
+  }
   return rows;
 }
 
@@ -22,12 +26,13 @@ export function CollectionSortControl({ title, value, onChange }: {
   value: CollectionSort;
   onChange: (value: CollectionSort) => void;
 }) {
+  const { t } = useAppLanguage();
   const [open, setOpen] = useState(false);
   const current = sortOptions.find((option) => option.id === value);
   const close = () => setOpen(false);
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${current?.label}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${current ? t(current.label) : ''}`}
         accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.sortTrigger}>
         <View style={styles.sortIcon} importantForAccessibility="no-hide-descendants">
           <View style={styles.sortLines}>
@@ -42,10 +47,10 @@ export function CollectionSortControl({ title, value, onChange }: {
           <View style={styles.sortMenu} accessibilityViewIsModal>
             <Text accessibilityRole="header" style={styles.sortTitle}>{title}</Text>
             {sortOptions.map(({ id, label }) => (
-              <Pressable key={id} accessibilityRole="button" accessibilityLabel={label}
+              <Pressable key={id} accessibilityRole="button" accessibilityLabel={t(label)}
                 accessibilityState={{ selected: value === id }} onPress={() => { onChange(id); close(); }}
                 style={[styles.sortOption, value === id && styles.sortSelected]}>
-                <Text style={styles.sortLabel}>{label}</Text>
+                <Text style={styles.sortLabel}>{t(label)}</Text>
                 {value === id && <Text style={styles.sortLabel}>✓</Text>}
               </Pressable>
             ))}
@@ -57,10 +62,11 @@ export function CollectionSortControl({ title, value, onChange }: {
 }
 
 export function CollectionViewToggle<Value extends string>({ options, value, onChange }: {
-  options: readonly { value: Value; label: string; accessibilityLabel?: string }[];
+  options: readonly { value: Value; label: MessageKey; accessibilityLabel?: MessageKey }[];
   value: Value;
   onChange: (value: Value) => void;
 }) {
+  const { t } = useAppLanguage();
   return (
     <View style={styles.toggle}>
       <View pointerEvents="none" style={styles.track} />
@@ -68,10 +74,10 @@ export function CollectionViewToggle<Value extends string>({ options, value, onC
         const selected = value === option.value;
         return (
           <Pressable key={option.value} accessibilityRole="button"
-            accessibilityLabel={option.accessibilityLabel ?? `${option.label} 보기`}
+            accessibilityLabel={option.accessibilityLabel ? t(option.accessibilityLabel) : t("view_as", t(option.label))}
             accessibilityState={{ selected }} onPress={() => onChange(option.value)} style={styles.option}>
             <View style={[styles.pill, selected && styles.activePill]}>
-              <Text style={[styles.label, selected && styles.activeLabel]}>{option.label}</Text>
+              <Text style={[styles.label, selected && styles.activeLabel]}>{t(option.label)}</Text>
             </View>
           </Pressable>
         );

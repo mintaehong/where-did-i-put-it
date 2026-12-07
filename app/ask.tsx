@@ -1,3 +1,4 @@
+import { useAppLanguage, type Translate } from "../src/AppLanguage";
 import { Redirect } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
@@ -26,6 +27,7 @@ export default function AskScreen() {
 }
 
 function Conversation() {
+  const { t } = useAppLanguage();
   const headerHeight = useHeaderHeight();
   const { height: windowHeight } = useWindowDimensions();
   const screen = useRef<ComponentRef<typeof View>>(null);
@@ -132,7 +134,7 @@ function Conversation() {
             onLayout={keepLastMessageVisible}
           >
             <MomReply>
-              <Text style={styles.answerText}>뭐 찾고 있어?</Text>
+              <Text style={styles.answerText}>{t("what_are_you_looking_for")}</Text>
             </MomReply>
             {turns.map(({ question, results }, index) => (
               <View key={index} style={styles.turn}>
@@ -150,9 +152,9 @@ function Conversation() {
                   } : undefined}
                 >
                   {results === undefined ? (
-                    <ActivityIndicator accessibilityLabel="물건 찾는 중" style={styles.pending} />
+                    <ActivityIndicator accessibilityLabel={t("looking_for_items")} style={styles.pending} />
                   ) : (
-                    <Text accessibilityLiveRegion="polite" style={styles.answerText}>{answerFor(results)}</Text>
+                    <Text accessibilityLiveRegion="polite" style={styles.answerText}>{answerFor(results, t)}</Text>
                   )}
                 </MomReply>
               </View>
@@ -165,8 +167,8 @@ function Conversation() {
           onLayout={isIOS ? (event) => setComposerHeight(event.nativeEvent.layout.height) : undefined}
         >
           <TextInput
-            accessibilityLabel="질문 입력"
-            placeholder="예: 여권 어디 있어?"
+            accessibilityLabel={t("enter_a_question")}
+            placeholder={t("try_where_is_my_passport")}
             placeholderTextColor="#6D6A65"
             value={draft}
             onChangeText={setDraft}
@@ -176,7 +178,7 @@ function Conversation() {
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="물어보기"
+            accessibilityLabel={t("ask")}
             disabled={!canSend}
             onPress={send}
             style={({ pressed }) => [styles.send, (!canSend || pressed) && styles.dimmed]}
@@ -193,12 +195,13 @@ function MomReply({ children, results, onLayout }: PropsWithChildren<{
   results?: Matches | null;
   onLayout?: React.ComponentProps<typeof View>['onLayout'];
 }>) {
+  const { t } = useAppLanguage();
   return (
     <View style={styles.replyRow} onLayout={onLayout}>
       <View style={styles.avatar}>
         <Image
           accessible
-          accessibilityLabel="엄마"
+          accessibilityLabel={t("mom")}
           source={require('../assets/mom-banner.png')}
           resizeMode="contain"
           style={styles.avatarImage}
@@ -212,15 +215,15 @@ function MomReply({ children, results, onLayout }: PropsWithChildren<{
   );
 }
 
-function answerFor(items: Matches | null) {
-  if (items === null) return '찾다가 잠깐 문제가 생겼네. 한 번만 더 물어봐 줄래?';
-  if (items.length === 0) return '기록해 둔 물건 중엔 안 보이네. 이름을 조금 다르게 말해 볼래?';
-  if (items.length > 1) return '비슷한 게 몇 개 있네. 이 중에 네가 찾던 거 있어?';
+function answerFor(items: Matches | null, t: Translate) {
+  if (items === null) return t("something_went_wrong_while_i_was_looking");
+  if (items.length === 0) return t("i_couldnt_find_it_in_your_saved");
+  if (items.length > 1) return t("i_found_a_few_similar_items_is");
   const item = items[0];
   const folder = item.path.at(-1);
   return folder
-    ? `${item.name} 찾았다! ${folder.name}에 있어.`
-    : `${item.name} 기록은 찾았어. 어디에 뒀는지는 기록에 안 보이네.`;
+    ? t("found_its_in", item.name, folder.name)
+    : t("i_found_but_its_location_isnt_recorded", item.name);
 }
 
 const styles = StyleSheet.create({

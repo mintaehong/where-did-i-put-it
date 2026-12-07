@@ -1,3 +1,4 @@
+import { useAppLanguage } from "../../src/AppLanguage";
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -7,12 +8,13 @@ import { createRootFolder } from '../../src/db/folders';
 import { NameInput } from '../../src/EditableName';
 import FormSaveButton from '../../src/FormSaveButton';
 import ItemScreenScroll from '../../src/ItemScreenScroll';
-import { pickItemPhoto } from '../../src/pickItemPhoto';
+import { photoPickerMessage, pickItemPhoto } from '../../src/pickItemPhoto';
 import { placeIcons, type PlaceCover } from '../../src/placeCovers';
 import StorageIconView from '../../src/StorageIconView';
 import { colors, screenStyles } from '../../src/theme';
 
 export default function NewPlaceScreen() {
+  const { t } = useAppLanguage();
   const router = useRouter();
   const navigation = useNavigation();
   const [name, setName] = useState('');
@@ -47,7 +49,7 @@ export default function NewPlaceScreen() {
       const photo = await pickItemPhoto(source);
       if (photo) setCover({ photo });
     } catch (error) {
-      setPhotoError(error instanceof Error ? error.message : '사진을 열지 못했어요.');
+      setPhotoError(photoPickerMessage(error, t));
     } finally {
       pending.current = false;
       setPicking(false);
@@ -88,12 +90,12 @@ export default function NewPlaceScreen() {
         importantForAccessibility={photoMenu.open ? 'no-hide-descendants' : 'auto'}
       >
         <ItemScreenScroll>
-          <Stack.Screen options={{ title: '장소 추가' }} />
+          <Stack.Screen options={{ title: t("add_a_place") }} />
           <View style={styles.nameField}>
-            <Text style={styles.label}>장소 이름</Text>
+            <Text style={styles.label}>{t("place_name")}</Text>
             <NameInput
-              accessibilityLabel="장소 이름"
-              placeholder="예: 회사"
+              accessibilityLabel={t("place_name")}
+              placeholder={t("e_g_office")}
               placeholderTextColor={colors.muted}
               value={name}
               onChangeText={(value) => {
@@ -108,8 +110,8 @@ export default function NewPlaceScreen() {
           </View>
           <View style={styles.coverCard}>
             <View style={styles.heading}>
-              <Text accessibilityRole="header" style={styles.label}>대표 이미지</Text>
-              <Text style={styles.required}>필수</Text>
+              <Text accessibilityRole="header" style={styles.label}>{t("cover_image")}</Text>
+              <Text style={styles.required}>{t("required")}</Text>
             </View>
             <View style={styles.choices}>
               {placeIcons.map(({ id, name: iconName }) => {
@@ -118,27 +120,27 @@ export default function NewPlaceScreen() {
                   <Pressable
                     key={id}
                     accessibilityRole="button"
-                    accessibilityLabel={`${iconName} 아이콘`}
+                    accessibilityLabel={t("icon", t(iconName))}
                     accessibilityState={{ selected: Boolean(selected) }}
                     disabled={busy}
                     onPress={() => {
                       setCover({ icon: id });
-                      if (!nameEdited.current) setName(iconName);
+                      if (!nameEdited.current) setName(t(iconName));
                       setPhotoError(undefined);
                     }}
                     style={[styles.iconOption, selected && styles.selected]}
                   >
                     <StorageIconView icon={id} />
-                    <Text style={styles.buttonLabel}>{iconName}</Text>
+                    <Text style={styles.buttonLabel}>{t(iconName)}</Text>
                   </Pressable>
                 );
               })}
             </View>
-            <CoverPhotoRow menu={photoMenu} photoUri={photoUri} photoLabel="선택한 장소 사진" disabled={busy} />
+            <CoverPhotoRow menu={photoMenu} photoUri={photoUri} photoLabel={t("selected_place_photo")} disabled={busy} />
             {photoError && <Text accessibilityRole="alert" style={screenStyles.body}>{photoError}</Text>}
           </View>
-          {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>장소를 저장하지 못했어요. 다시 시도해 주세요.</Text>}
-          <FormSaveButton label="장소 저장" saving={saving} disabled={busy || !name.trim() || !cover} onPress={save} />
+          {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>{t("couldnt_save_the_place_try_again")}</Text>}
+          <FormSaveButton label={t("save_place")} saving={saving} disabled={busy || !name.trim() || !cover} onPress={save} />
         </ItemScreenScroll>
       </View>
       <CoverPhotoOverlay menu={photoMenu} onChoose={choosePhoto} />

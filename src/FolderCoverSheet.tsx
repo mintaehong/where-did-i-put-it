@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -6,7 +7,7 @@ import { CoverPhotoOverlay, CoverPhotoRow, useCoverPhotoMenu } from './CoverPhot
 import dismissKeyboardIfOpen from './dismissKeyboardIfOpen';
 import { NameInput } from './EditableName';
 import FormSaveButton from './FormSaveButton';
-import { pickItemPhoto } from './pickItemPhoto';
+import { photoPickerMessage, pickItemPhoto } from './pickItemPhoto';
 import { createChildFolder, getFolderPath, updateFolderCover } from './db/folders';
 import { itemPhotoUri } from './itemPhotoFiles';
 import { placeIconForCover, placeIcons, storageIconForCover, storageIcons, type FolderCover, type PlaceCover } from './placeCovers';
@@ -23,6 +24,7 @@ type SheetProps = {
 );
 
 export default function FolderCoverSheet(props: SheetProps) {
+  const { t } = useAppLanguage();
   const { onClose } = props;
   const parentId = 'parentId' in props ? props.parentId : undefined;
   const editing = 'folderId' in props;
@@ -48,7 +50,7 @@ export default function FolderCoverSheet(props: SheetProps) {
   const photoUri = cover ? ('photo' in cover ? cover.photo.uri : undefined) : initialPhoto;
   const unchangedIcon = cover && 'icon' in cover && initialIcon === cover.icon;
   const saveDisabled = picking || saving || !cover || Boolean(unchangedIcon) || (!editing && (!parent || !name.trim()));
-  const title = editing ? '대표 이미지 변경' : '공간 추가';
+  const title = editing ? t("change_cover_image") : t("add_a_space");
 
   useEffect(() => {
     if (!parentId) return;
@@ -75,7 +77,7 @@ export default function FolderCoverSheet(props: SheetProps) {
         if ('photo' in cover) folderCover = cover;
         else {
           const icon = storageIcons.find(({ id }) => id === cover.icon);
-          if (!icon) throw new Error('보관 공간 아이콘을 찾을 수 없어요.');
+          if (!icon) throw new Error(t("couldnt_find_the_space_icon"));
           folderCover = { icon: icon.id };
         }
         if (props.floorNumber && props.floorNumber !== 1) await createChildFolder(parent.id, trimmed, folderCover, props.floorNumber);
@@ -109,7 +111,7 @@ export default function FolderCoverSheet(props: SheetProps) {
       const selected = await pickItemPhoto(source);
       if (selected) setCover({ photo: selected });
     } catch (error) {
-      setPhotoError(error instanceof Error ? error.message : '사진을 열지 못했어요.');
+      setPhotoError(photoPickerMessage(error, t));
     } finally {
       pickingPhoto.current = false;
       setPicking(false);
@@ -135,27 +137,27 @@ export default function FolderCoverSheet(props: SheetProps) {
           >
             <View style={styles.header}>
               <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${title} 닫기`} disabled={saving || picking} onPress={close} style={styles.close}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("close_2", title)} disabled={saving || picking} onPress={close} style={styles.close}>
                 <Text style={styles.closeIcon}>×</Text>
               </Pressable>
             </View>
             <ScrollView style={styles.body} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="never">
               {'parentId' in props && props.floorNumber !== undefined && (
-                <Text style={styles.coverLabel}>{props.floorNumber}층에 추가</Text>
+                <Text style={styles.coverLabel}>{t("add_to_floor", props.floorNumber)}</Text>
               )}
               {!editing && path === undefined ? (
-                <ActivityIndicator accessibilityLabel="상위 위치 불러오는 중" />
+                <ActivityIndicator accessibilityLabel={t("loading_parent_location")} />
               ) : !editing && !path?.length ? (
                 <Text accessibilityRole="alert" style={screenStyles.body}>
-                  {path === null ? '상위 위치를 불러오지 못했어요.' : '상위 위치를 찾을 수 없어요.'}
+                  {path === null ? t("couldnt_load_the_parent_location") : t("couldnt_find_the_parent_location")}
                 </Text>
               ) : (
                 <>
                   {!editing && <View style={styles.nameField}>
-                    <Text style={styles.coverLabel}>공간 이름</Text>
+                    <Text style={styles.coverLabel}>{t("space_name")}</Text>
                     <NameInput
-                      accessibilityLabel="공간 이름"
-                      placeholder="예: 책상 서랍"
+                      accessibilityLabel={t("space_name")}
+                      placeholder={t("e_g_desk_drawer")}
                       placeholderTextColor={colors.muted}
                       value={name}
                       editable={!saving}
@@ -169,8 +171,8 @@ export default function FolderCoverSheet(props: SheetProps) {
                     />
                   </View>}
                   <View style={styles.coverHeading}>
-                    <Text accessibilityRole="header" style={styles.coverLabel}>대표 이미지</Text>
-                    {!editing && <Text style={styles.required}>필수</Text>}
+                    <Text accessibilityRole="header" style={styles.coverLabel}>{t("cover_image")}</Text>
+                    {!editing && <Text style={styles.required}>{t("required")}</Text>}
                   </View>
                   <View style={styles.coverChoices}>
                     <View style={styles.icons}>
@@ -178,19 +180,19 @@ export default function FolderCoverSheet(props: SheetProps) {
                         <Pressable
                           key={id}
                           accessibilityRole="button"
-                          accessibilityLabel={iconName}
+                          accessibilityLabel={t(iconName)}
                           accessibilityState={{ selected: selectedIcon === id }}
                           disabled={saving || picking}
                           onPress={() => {
                             setCover({ icon: id });
-                            if (!editing && !nameEdited.current) setName(iconName);
+                            if (!editing && !nameEdited.current) setName(t(iconName));
                             photoMenu.close();
                             setPhotoError(undefined);
                           }}
                           style={[styles.iconOption, selectedIcon === id && styles.selectedIcon]}
                         >
                           <StorageIconView icon={id} />
-                          <Text style={styles.iconName}>{iconName}</Text>
+                          <Text style={styles.iconName}>{t(iconName)}</Text>
                         </Pressable>
                       ))}
                     </View>
@@ -198,13 +200,12 @@ export default function FolderCoverSheet(props: SheetProps) {
                   </View>
                   {photoError && <Text accessibilityRole="alert" style={screenStyles.body}>{photoError}</Text>}
                   {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>
-                    {editing ? '대표 이미지를 저장하지 못했어요.' : '보관 위치를 저장하지 못했어요.'} 다시 시도해 주세요.
-                  </Text>}
+                    {editing ? t("couldnt_save_the_cover_image") : t("couldnt_save_the_storage_location")} {' '}{t("try_again_2")}</Text>}
                 </>
               )}
             </ScrollView>
             {(editing || parent) && (
-              <FormSaveButton label={editing ? '대표 이미지 저장' : '공간 저장'} saving={saving} disabled={saveDisabled} onPress={save} />
+              <FormSaveButton label={editing ? t("save_cover_image") : t("save_space")} saving={saving} disabled={saveDisabled} onPress={save} />
             )}
           </SafeAreaView>
         </KeyboardAvoidingView>

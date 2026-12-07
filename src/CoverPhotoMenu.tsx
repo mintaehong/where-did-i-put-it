@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { Image, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -35,55 +36,57 @@ export function useCoverPhotoMenu() {
 
 type PhotoMenu = ReturnType<typeof useCoverPhotoMenu>;
 
-export function CoverPhotoRow({ menu, photoUri, disabled, photoLabel = '선택한 사진' }: {
+export function CoverPhotoRow({ menu, photoUri, disabled, photoLabel }: {
   menu: PhotoMenu;
   photoUri?: string;
   disabled: boolean;
   photoLabel?: string;
 }) {
+  const { t } = useAppLanguage();
   return (
     <View ref={menu.anchor} collapsable={false} style={[styles.photoRow, photoUri && styles.selectedPhotoRow]}>
       {photoUri && (
         <View style={styles.photoSelection}>
           <Image
             accessible
-            accessibilityLabel={photoLabel}
+            accessibilityLabel={photoLabel ?? t("selected_photo")}
             source={{ uri: photoUri }}
             style={styles.photoPreview}
           />
-          <Text style={styles.photoLabel}>대표 사진</Text>
+          <Text style={styles.photoLabel}>{t("cover_photo")}</Text>
         </View>
       )}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={photoUri ? '대표 사진 변경' : '사진을 대표 이미지로 사용'}
+        accessibilityLabel={photoUri ? t("change_cover_photo") : t("use_a_photo_as_the_cover")}
         accessibilityState={{ expanded: menu.open }}
         disabled={disabled}
         onPress={menu.show}
         style={[styles.photoAction, !photoUri && styles.choosePhotoAction]}
       >
-        <Text style={styles.photoActionLabel}>{photoUri ? '사진 변경' : '＋  사진을 대표 이미지로 사용'}</Text>
+        <Text style={styles.photoActionLabel}>{photoUri ? t("change_photo") : t("plus_use_a_photo_as_the_cover")}</Text>
       </Pressable>
     </View>
   );
 }
 
 export function CoverPhotoOverlay({ menu, onChoose }: { menu: PhotoMenu; onChoose: (source: 'camera' | 'album') => void }) {
+  const { t } = useAppLanguage();
   if (!menu.open) return null;
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={menu.close}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="사진 메뉴 닫기"
+        accessibilityLabel={t("close_photo_menu")}
         style={StyleSheet.absoluteFill}
         onPress={menu.close}
       />
       <View style={[styles.photoMenu, menu.position]}>
         <Pressable accessibilityRole="button" style={styles.photoOption} onPress={() => onChoose('camera')}>
-          <Text style={styles.photoLabel}>사진 찍기</Text>
+          <Text style={styles.photoLabel}>{t("take_a_photo")}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" style={styles.photoOption} onPress={() => onChoose('album')}>
-          <Text style={styles.photoLabel}>앨범에서 선택</Text>
+          <Text style={styles.photoLabel}>{t("choose_from_library")}</Text>
         </Pressable>
       </View>
     </View>

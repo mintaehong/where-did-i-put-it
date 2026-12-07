@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { colors } from './theme';
@@ -8,6 +9,7 @@ export default function FormSaveButton({ label, saving, disabled, onPress }: {
   disabled: boolean;
   onPress: () => void;
 }) {
+  const { t } = useAppLanguage();
   return (
     <Pressable
       accessibilityRole="button"
@@ -15,7 +17,7 @@ export default function FormSaveButton({ label, saving, disabled, onPress }: {
       onPress={onPress}
       style={({ pressed }) => [styles.save, pressed && styles.savePressed, disabled && styles.saveDisabled]}
     >
-      <Text style={[styles.saveLabel, disabled && styles.saveLabelDisabled]}>{saving ? '저장 중' : label}</Text>
+      <Text style={[styles.saveLabel, disabled && styles.saveLabelDisabled]}>{saving ? t("saving") : label}</Text>
     </Pressable>
   );
 }

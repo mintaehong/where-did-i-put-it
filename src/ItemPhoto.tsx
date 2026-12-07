@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -5,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { attachItemPhoto, removeItemPhoto, replaceItemPhoto } from './db/items';
 import DeleteConfirmation from './DeleteConfirmation';
 import { itemPhotoUri, readPhotoMarks, savePhotoMarks, type PhotoStroke, type SelectedPhoto } from './itemPhotoFiles';
-import { pickItemPhoto } from './pickItemPhoto';
+import { photoPickerMessage, pickItemPhoto } from './pickItemPhoto';
 import PhotoMarkup, { fitPhoto, PhotoInk } from './PhotoMarkup';
 import { colors, screenStyles } from './theme';
 
@@ -28,6 +29,7 @@ type PhotoProps = {
 type PhotoSource = 'camera' | 'album';
 
 export default function ItemPhoto(props: PhotoProps) {
+  const { t } = useAppLanguage();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const [sheetOffset] = useState(() => new Animated.Value(windowHeight));
   const sheetHeight = useRef(0);
@@ -82,7 +84,7 @@ export default function ItemPhoto(props: PhotoProps) {
     try {
       await action();
     } catch (failure) {
-      setError(errorMessage ?? (failure instanceof Error ? failure.message : '사진을 열지 못했어요.'));
+      setError(errorMessage ?? photoPickerMessage(failure, t));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -141,20 +143,20 @@ export default function ItemPhoto(props: PhotoProps) {
         : await removeItemPhoto(detail.itemId, previousPath);
       setConfirmDelete(false);
       detail.onSaved(promoted ?? null);
-    }, '사진을 삭제하지 못했어요. 다시 시도해 주세요.');
+    }, t("couldnt_delete_the_photo_try_again"));
   }
 
   const photoImage = displayedUri && (
     displayedUri === failedUri ? (
       <View style={styles.placeholder}>
-        <Text style={screenStyles.body}>사진을 불러오지 못했어요.</Text>
+        <Text style={screenStyles.body}>{t("couldnt_load_the_photo")}</Text>
       </View>
     ) : (
       <View style={styles.photo} onLayout={({ nativeEvent }) => setPhotoFrame(nativeEvent.layout)}>
         <Image
         key={displayedUri}
         accessible
-        accessibilityLabel={photo ? '선택한 사진' : `${detail?.itemName} 사진`}
+        accessibilityLabel={photo ? t("selected_photo") : t("photo_of", detail?.itemName)}
         source={{ uri: displayedUri }}
         style={StyleSheet.absoluteFill}
         resizeMode="contain"
@@ -171,14 +173,14 @@ export default function ItemPhoto(props: PhotoProps) {
   const canViewPhoto = Boolean(displayedUri && displayedUri !== failedUri);
   const viewerMarksSize = fitPhoto({ width: Math.max(0, viewerWidth - 8), height: viewerHeight }, photoRatio);
   const changePhotoButton = (
-    <Pressable accessibilityRole="button" accessibilityLabel="사진 변경" disabled={disabled} onPress={() => {
+    <Pressable accessibilityRole="button" accessibilityLabel={t("change_photo")} disabled={disabled} onPress={() => {
       if (replacementSource.current) return;
       setError(undefined);
       sheetOffset.setValue(windowHeight);
       setShowSources(true);
     }} style={({ pressed }) => [styles.photoButton, styles.replacePhoto, (pressed || disabled) && styles.dimmed]}>
       <Text accessible={false} style={styles.replaceIcon}>↻</Text>
-      <Text style={styles.choiceLabel}>사진 변경</Text>
+      <Text style={styles.choiceLabel}>{t("change_photo")}</Text>
     </Pressable>
   );
 
@@ -197,7 +199,7 @@ export default function ItemPhoto(props: PhotoProps) {
       )}
       {displayedUri && <View>
         {canViewPhoto ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="사진 크게 보기" onPress={() => setViewingPhoto(true)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("view_larger_photo")} onPress={() => setViewingPhoto(true)}>
             {photoImage}
             <View importantForAccessibility="no-hide-descendants" style={styles.expandBadge}>
               <Text style={styles.expandIcon}>⤢</Text>
@@ -205,11 +207,11 @@ export default function ItemPhoto(props: PhotoProps) {
           </Pressable>
         ) : photoImage}
         {canViewPhoto && (
-          <Pressable accessibilityRole="button" accessibilityLabel="그리기" accessibilityHint="사진 위에 손가락으로 표시해요."
+          <Pressable accessibilityRole="button" accessibilityLabel={t("draw")} accessibilityHint={t("use_your_finger_to_mark_up_the")}
             disabled={disabled || (!showingPreview && savedMarks?.path !== previousPath)}
             onPress={() => { setError(undefined); setMarking(true); }} style={styles.drawBadge}>
             <Text accessible={false} style={styles.drawGlyph}>✎</Text>
-            <Text style={styles.choiceLabel}>그리기</Text>
+            <Text style={styles.choiceLabel}>{t("draw")}</Text>
           </Pressable>
         )}
       </View>}
@@ -218,7 +220,7 @@ export default function ItemPhoto(props: PhotoProps) {
           <SafeAreaView style={styles.viewerOverlay}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setViewingPhoto(false)} />
             <View style={[styles.viewer, { width: viewerWidth, height: frameHeight }]} accessibilityViewIsModal>
-              <Pressable accessibilityRole="button" accessibilityLabel="사진 크게 보기 닫기" onPress={() => setViewingPhoto(false)} style={styles.viewerClose}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("close_enlarged_photo")} onPress={() => setViewingPhoto(false)} style={styles.viewerClose}>
                 <Text style={styles.viewerCloseIcon}>×</Text>
               </Pressable>
               {Platform.OS === 'ios' ? (
@@ -234,7 +236,7 @@ export default function ItemPhoto(props: PhotoProps) {
                   <View style={{ width: '100%', height: viewerHeight }}>
                     <Image
                     accessible
-                    accessibilityLabel="확대 사진"
+                    accessibilityLabel={t("enlarged_photo")}
                     source={{ uri: displayedUri }}
                     style={StyleSheet.absoluteFill}
                     resizeMode="contain"
@@ -246,7 +248,7 @@ export default function ItemPhoto(props: PhotoProps) {
                 <View style={styles.viewerPhoto} onLayout={({ nativeEvent }) => setViewerHeight(nativeEvent.layout.height)}>
                   <Image
                   accessible
-                  accessibilityLabel="확대 사진"
+                  accessibilityLabel={t("enlarged_photo")}
                   source={{ uri: displayedUri }}
                   style={StyleSheet.absoluteFill}
                   resizeMode="contain"
@@ -263,7 +265,7 @@ export default function ItemPhoto(props: PhotoProps) {
             {changePhotoButton}
             {detail && <Pressable
               accessibilityRole="button"
-              accessibilityLabel="사진 저장"
+              accessibilityLabel={t("save_photo")}
               disabled={busy || displayedUri === failedUri}
               onPress={() => runPhotoAction(async () => {
                 if (draftMarks && previousPath && !photo) {
@@ -281,16 +283,16 @@ export default function ItemPhoto(props: PhotoProps) {
                 detail.onSaved(path);
                 setPhoto(undefined);
                 setShowSources(false);
-              }, '사진을 저장하지 못했어요. 다시 시도해 주세요.')}
+              }, t("couldnt_save_the_photo_try_again"))}
               style={({ pressed }) => [
                 styles.photoButton, styles.saveButton, (busy || pressed || displayedUri === failedUri) && styles.dimmed,
               ]}
             >
-              <Text style={styles.choiceLabel}>사진 저장</Text>
+              <Text style={styles.choiceLabel}>{t("save_photo")}</Text>
             </Pressable>}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={draftMarks ? '그리기 취소' : detail ? '사진 선택 취소' : '사진 제거'}
+              accessibilityLabel={draftMarks ? t("cancel_drawing") : detail ? t("cancel_photo_selection") : t("remove_photo")}
               disabled={disabled}
               onPress={() => {
                 setPhoto(undefined);
@@ -301,12 +303,12 @@ export default function ItemPhoto(props: PhotoProps) {
               }}
               style={({ pressed }) => [styles.photoButton, (disabled || pressed) && styles.dimmed]}
             >
-              <Text style={styles.choiceLabel}>{detail ? '취소' : '사진 빼기'}</Text>
+              <Text style={styles.choiceLabel}>{detail ? t("cancel") : t("remove_photo_2")}</Text>
             </Pressable>
           </View>
       ) : !previousPath ? (
         <View style={detail?.fillEmptyPage ? styles.emptyPhotoFrame : styles.photoChoiceGroup}>
-          {!draft?.title && <Text accessibilityRole="header" style={styles.label}>사진 추가</Text>}
+          {!draft?.title && <Text accessibilityRole="header" style={styles.label}>{t("add_photos")}</Text>}
           <PhotoChoices disabled={disabled} onChoose={choose} />
         </View>
       ) : (
@@ -317,7 +319,7 @@ export default function ItemPhoto(props: PhotoProps) {
             setError(undefined);
             setConfirmDelete(true);
           }} style={({ pressed }) => [styles.photoButton, styles.deletePhotoButton, (pressed || busy) && styles.dimmed]}>
-            <Text style={styles.deleteLabel}>사진 삭제</Text>
+            <Text style={styles.deleteLabel}>{t("delete_photo")}</Text>
           </Pressable>
         </View>
       )}
@@ -340,10 +342,10 @@ export default function ItemPhoto(props: PhotoProps) {
               >
                 <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet} accessibilityViewIsModal>
                   <View style={styles.sheetContent}>
-                    <Text accessibilityRole="header" style={styles.dialogTitle}>사진 변경</Text>
+                    <Text accessibilityRole="header" style={styles.dialogTitle}>{t("change_photo")}</Text>
                     <PhotoChoices disabled={!showSources || busy} onChoose={selectReplacement} />
                     <Pressable accessibilityRole="button" onPress={() => setShowSources(false)} style={styles.dialogButton}>
-                      <Text style={styles.sourceLabel}>취소</Text>
+                      <Text style={styles.sourceLabel}>{t("cancel")}</Text>
                     </Pressable>
                   </View>
                 </SafeAreaView>
@@ -354,9 +356,9 @@ export default function ItemPhoto(props: PhotoProps) {
       {previousPath && (
           <DeleteConfirmation
             visible={confirmDelete}
-            title="사진을 삭제할까요?"
-            message="첨부 사진만 삭제돼요."
-            confirmLabel="사진 삭제 확인"
+            title={t("delete_this_photo")}
+            message={t("only_the_attached_photo_will_be_deleted")}
+            confirmLabel={t("confirm_photo_deletion")}
             busy={busy}
             error={error}
             onCancel={cancelDelete}
@@ -371,6 +373,7 @@ function PhotoChoices({ disabled, onChoose }: {
   disabled?: boolean;
   onChoose: (source: PhotoSource) => void;
 }) {
+  const { t } = useAppLanguage();
   return (
     <View style={styles.photoChoices}>
       <Pressable
@@ -380,17 +383,17 @@ function PhotoChoices({ disabled, onChoose }: {
         style={({ pressed }) => [styles.choice, (disabled || pressed) && styles.dimmed]}
       >
         <PhotoSourceIcon source="camera" />
-        <Text style={styles.sourceLabel}>사진 찍기</Text>
+        <Text style={styles.sourceLabel}>{t("take_a_photo")}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="앨범에서 사진 추가"
+        accessibilityLabel={t("add_photos_from_library")}
         disabled={disabled}
         onPress={() => onChoose('album')}
         style={({ pressed }) => [styles.choice, (disabled || pressed) && styles.dimmed]}
       >
         <PhotoSourceIcon source="album" />
-        <Text style={styles.sourceLabel}>앨범에서 선택</Text>
+        <Text style={styles.sourceLabel}>{t("choose_from_library")}</Text>
       </Pressable>
     </View>
   );

@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -15,6 +16,7 @@ type NoteProps = {
 };
 
 export default function ItemNote(props: NoteProps) {
+  const { t } = useAppLanguage();
   const { note } = props;
   const detail = 'itemId' in props ? props : undefined;
   const creation = 'onChange' in props ? props : undefined;
@@ -44,23 +46,23 @@ export default function ItemNote(props: NoteProps) {
   return (
     <View style={styles.card}>
       <View style={styles.heading}>
-        <Text accessibilityRole="header" style={styles.label}>메모</Text>
+        <Text accessibilityRole="header" style={styles.label}>{t("note")}</Text>
         {creation ? null : draft === undefined ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={note ? '메모 수정' : '메모 추가'}
+            accessibilityLabel={note ? t("edit_note") : t("add_a_note")}
             onPress={() => setDraft(note ?? '')}
             style={({ pressed }) => [styles.action, pressed && styles.disabled]}
           >
-            <Text style={styles.actionText}>{note ? '수정' : '추가'}</Text>
+            <Text style={styles.actionText}>{note ? t("edit") : t("add")}</Text>
           </Pressable>
         ) : (
           <View style={styles.actions}>
-            <Pressable accessibilityRole="button" accessibilityLabel="메모 저장" disabled={saving || !changed} onPress={save}
+            <Pressable accessibilityRole="button" accessibilityLabel={t("save_note")} disabled={saving || !changed} onPress={save}
               style={[styles.icon, styles.save, (saving || !changed) && styles.disabled]}>
               <Text style={styles.saveIcon}>✓</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="메모 편집 취소" disabled={saving} onPress={() => {
+            <Pressable accessibilityRole="button" accessibilityLabel={t("cancel_editing_note")} disabled={saving} onPress={() => {
               setDraft(undefined);
               setFailed(false);
             }} style={[styles.icon, styles.cancel]}>
@@ -73,8 +75,8 @@ export default function ItemNote(props: NoteProps) {
         note && <Text style={[styles.noteArea, styles.noteText]}>{note}</Text>
       ) : (
         <TextInput
-          accessibilityLabel={creation ? '물건 메모' : '메모 내용'}
-          placeholder="예: 검은 파우치 안에 넣어 둠"
+          accessibilityLabel={creation ? t("item_note") : t("note_text")}
+          placeholder={t("e_g_inside_the_black_pouch")}
           placeholderTextColor={colors.muted}
           autoFocus={Boolean(detail)}
           multiline
@@ -84,7 +86,7 @@ export default function ItemNote(props: NoteProps) {
           style={[styles.noteArea, styles.noteText, styles.input]}
         />
       )}
-      {failed && <Text accessibilityRole="alert" style={screenStyles.body}>메모를 저장하지 못했어요. 다시 시도해 주세요.</Text>}
+      {failed && <Text accessibilityRole="alert" style={screenStyles.body}>{t("couldnt_save_the_note_try_again")}</Text>}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { Image, StyleSheet, View } from 'react-native';
 
 import { colors } from './theme';
@@ -7,11 +8,12 @@ import { storageIconForCover } from './placeCovers';
 import StorageIconView from './StorageIconView';
 
 export default function FolderThumbnail({ name, coverPath }: { name: string; coverPath?: string | null }) {
+  const { t } = useAppLanguage();
   if (coverPath?.startsWith('place-covers/')) {
     return (
       <Image
         accessible={false}
-        accessibilityLabel={`${name} 사진`}
+        accessibilityLabel={t("photo_of", name)}
         source={{ uri: itemPhotoUri(coverPath) }}
         resizeMode="cover"
         style={styles.thumbnail}

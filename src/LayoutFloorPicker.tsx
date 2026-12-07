@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -11,11 +12,12 @@ export default function LayoutFloorPicker({ floors, selected, displayedNumbers, 
   onSelect: (floor: number) => void;
   onAdd?: () => void;
 }) {
+  const { t } = useAppLanguage();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   return (
     <View style={styles.panel}>
       {onAdd && (
-        <Pressable accessibilityRole="button" accessibilityLabel="층 추가" disabled={disabled}
+        <Pressable accessibilityRole="button" accessibilityLabel={t("add_floor")} disabled={disabled}
           onPress={onAdd} style={styles.button}>
           <Text style={styles.label}>＋</Text>
         </Pressable>
@@ -28,9 +30,9 @@ export default function LayoutFloorPicker({ floors, selected, displayedNumbers, 
         {floors.slice().reverse().map((floor) => {
           const number = displayedNumbers?.get(floor) ?? floor;
           return (
-            <Pressable key={floor} accessibilityRole="button" accessibilityLabel={`${number}층`} accessibilityState={{ selected: floor === selected }}
+            <Pressable key={floor} accessibilityRole="button" accessibilityLabel={t("floor_2", number)} accessibilityState={{ selected: floor === selected }}
               disabled={disabled} onPress={() => onSelect(floor)} style={[styles.button, floor === selected && styles.active]}>
-              <Text style={styles.label}>{number}층</Text>
+              <Text style={styles.label}>{t("floor_2", number)}</Text>
             </Pressable>
           );
         })}

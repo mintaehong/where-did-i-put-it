@@ -1,3 +1,4 @@
+import { useAppLanguage } from "./AppLanguage";
 import { useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text } from 'react-native';
 
@@ -12,15 +13,16 @@ export default function DeleteFolderAction({ id, name, coverPath, root = false, 
   root?: boolean;
   onDeleted: () => void;
 }) {
-  const label = root ? '장소' : '위치';
+  const { t } = useAppLanguage();
+  const label = root ? t("place") : t("space");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [contents, setContents] = useState<FolderContents>();
   const pending = useRef(false);
   const included = contents && [
-    contents.folderCount > 0 && `하위 위치 ${contents.folderCount}곳`,
-    contents.itemCount > 0 && `물건 ${contents.itemCount}개`,
+    contents.folderCount > 0 && t("spaces_5", contents.folderCount),
+    contents.itemCount > 0 && t("items_4", contents.itemCount),
   ].filter(Boolean).join(', ');
 
   async function confirm() {
@@ -59,18 +61,18 @@ export default function DeleteFolderAction({ id, name, coverPath, root = false, 
         Keyboard.dismiss();
         setConfirming(true);
       }} style={styles.action}>
-        <Text style={styles.deleteLabel}>{label} 삭제</Text>
+        <Text style={styles.deleteLabel}>{t("delete_location_action", label)}</Text>
       </Pressable>
       <DeleteConfirmation
         visible={confirming}
-        title={contents ? `${name} 안의 내용까지 삭제할까요?` : `${name} ${label}를 삭제할까요?`}
+        title={contents ? t("delete_and_everything_inside_it", name) : t("delete_3", name, label)}
         message={included
-          ? `${included} 및 관련 사진이 함께 삭제돼요. 되돌릴 수 없어요.`
-          : coverPath?.startsWith('place-covers/') ? `이 ${label}의 대표 사진도 함께 삭제돼요.` : undefined}
-        confirmLabel={contents ? '모두 삭제' : error ? '다시 시도' : `${label} 삭제 확인`}
-        confirmText={contents ? '모두 삭제' : error ? '다시 시도' : undefined}
+          ? t("and_related_photos_will_be_deleted_this", included)
+          : coverPath?.startsWith('place-covers/') ? t("this_s_cover_photo_will_also_be", label) : undefined}
+        confirmLabel={contents ? t("delete_all") : error ? t("try_again") : t("confirm_deletion", label)}
+        confirmText={contents ? t("delete_all") : error ? t("try_again") : undefined}
         busy={busy}
-        error={error ? `${label}를 삭제하지 못했어요. 다시 시도해 주세요.` : undefined}
+        error={error ? t("couldnt_delete_this_try_again", label) : undefined}
         onCancel={closeConfirmation}
         onConfirm={confirm}
       />

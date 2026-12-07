@@ -1,3 +1,4 @@
+import { useAppLanguage } from "../src/AppLanguage";
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -16,24 +17,30 @@ import TabSlide from '../src/TabSlide';
 import { colors, screenStyles } from '../src/theme';
 
 export default function HomeScreen() {
+  const { t } = useAppLanguage();
+  const router = useRouter();
   return (
     <TabSlide>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="never">
           <View style={styles.wordmark}>
             <Image source={require('../assets/app-logo-header.png')} resizeMode="contain" style={styles.logo} />
-            <Text accessibilityRole="header" style={styles.heading}>어디 뒀지?</Text>
+            <Text accessibilityRole="header" style={[styles.heading, styles.wordmarkTitle]}>{t("where_did_i_put_it")}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("settings")} onPress={() => router.push('/settings')}
+              style={({ pressed }) => [styles.settingsButton, pressed && styles.settingsButtonPressed]}>
+              <Text style={styles.settingsIcon}>⚙︎</Text>
+            </Pressable>
           </View>
           {features.ask && (
             <Link href="/ask" asChild>
-              <Pressable accessibilityRole="link" accessibilityLabel="엄마에게 물어보기" style={styles.askEntry}>
+              <Pressable accessibilityRole="link" accessibilityLabel={t("ask_mom")} style={styles.askEntry}>
                 <View style={styles.askLayout}>
                   <View style={styles.askIllustration} importantForAccessibility="no-hide-descendants">
                     <Image source={require('../assets/mom-banner.png')} resizeMode="contain" style={styles.momImage} />
                   </View>
                   <View style={styles.askCopy}>
-                    <Text style={styles.askMessage}>엄마에게 물어보기</Text>
-                    <Text style={styles.askSupport}>예: 여권 어디 있어?</Text>
+                    <Text style={styles.askMessage}>{t("ask_mom")}</Text>
+                    <Text style={styles.askSupport}>{t("try_where_is_my_passport")}</Text>
                   </View>
                   <View style={styles.askButton}>
                     <Text allowFontScaling={false} style={styles.askArrow}>→</Text>
@@ -50,6 +57,7 @@ export default function HomeScreen() {
 }
 
 function HomePlaces() {
+  const { t } = useAppLanguage();
   const router = useRouter();
   const { fontScale } = useWindowDimensions();
   const shortcutCellStyle = StyleSheet.flatten([styles.shortcutCell, { height: Math.max(86, 50 + 36 * fontScale) }]);
@@ -84,8 +92,8 @@ function HomePlaces() {
       <View style={styles.shortcuts}>
         <View style={styles.shortcutRow}>
           <Link href="/item/new" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel="물건 추가" style={shortcutCellStyle}>
-              {({ pressed }) => <ShortcutFace label="물건 추가" pressed={pressed} icon={
+            <Pressable accessibilityRole="link" accessibilityLabel={t("add_items")} style={shortcutCellStyle}>
+              {({ pressed }) => <ShortcutFace label={t("add_items")} pressed={pressed} icon={
                 <>
                   <ParcelMark />
                   <Text style={styles.shortcutPlus}>＋</Text>
@@ -95,12 +103,12 @@ function HomePlaces() {
           </Link>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="장소 추가"
+            accessibilityLabel={t("add_a_place")}
             disabled={!Array.isArray(places) || Boolean(editingPlace)}
             style={shortcutCellStyle}
             onPress={() => router.push('/place/new')}
           >
-            {({ pressed }) => <ShortcutFace label="장소 추가" pressed={pressed} icon={
+            {({ pressed }) => <ShortcutFace label={t("add_a_place")} pressed={pressed} icon={
               <View style={styles.shortcutFolder}>
                 <View style={styles.shortcutFolderTab} />
                 <View style={styles.shortcutFolderBody} />
@@ -110,8 +118,8 @@ function HomePlaces() {
         </View>
         <View style={styles.shortcutRow}>
           <Link href="/recent" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel="최근 물건" style={shortcutCellStyle}>
-              {({ pressed }) => <ShortcutFace label="최근 물건" pressed={pressed} icon={
+            <Pressable accessibilityRole="link" accessibilityLabel={t("recent_items")} style={shortcutCellStyle}>
+              {({ pressed }) => <ShortcutFace label={t("recent_items")} pressed={pressed} icon={
                 <View style={styles.shortcutClock}>
                   <View style={styles.shortcutClockHands} />
                 </View>
@@ -119,32 +127,32 @@ function HomePlaces() {
             </Pressable>
           </Link>
           <Link href="/favorites" asChild>
-            <Pressable accessibilityRole="link" accessibilityLabel="자주 찾는 물건" style={shortcutCellStyle}>
-              {({ pressed }) => <ShortcutFace label="자주 찾는 물건" pressed={pressed} icon={<Text style={styles.shortcutStar}>☆</Text>} />}
+            <Pressable accessibilityRole="link" accessibilityLabel={t("favorites")} style={shortcutCellStyle}>
+              {({ pressed }) => <ShortcutFace label={t("favorites")} pressed={pressed} icon={<Text style={styles.shortcutStar}>☆</Text>} />}
             </Pressable>
           </Link>
         </View>
       </View>
       <View style={styles.places}>
         <View style={styles.placeHeader}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>보관 장소</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>{t("storage_places")}</Text>
           {Array.isArray(places) && !editingPlace && (
-            <Pressable accessibilityRole="button" accessibilityLabel="보관 장소 목록에서 장소 추가" onPress={() => router.push('/place/new')} style={styles.action}>
-              <Text style={styles.addLabel}>+ 장소 추가</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("add_a_storage_place")} onPress={() => router.push('/place/new')} style={styles.action}>
+              <Text style={styles.addLabel}>{t("plus_add_a_place")}</Text>
             </Pressable>
           )}
         </View>
         {places === undefined ? (
-          <ActivityIndicator accessibilityLabel="보관 장소 불러오는 중" />
+          <ActivityIndicator accessibilityLabel={t("loading_storage_places")} />
         ) : places === null ? (
           <Pressable accessibilityRole="button" onPress={() => {
             setPlaces(undefined);
             setAttempt((previous) => previous + 1);
           }}>
-            <Text style={styles.link}>보관 장소 다시 불러오기</Text>
+            <Text style={styles.link}>{t("reload_storage_places")}</Text>
           </Pressable>
         ) : places.length === 0 ? (
-          <Text style={screenStyles.body}>아직 등록된 보관 장소가 없어요.</Text>
+          <Text style={screenStyles.body}>{t("you_havent_added_any_storage_places_yet")}</Text>
         ) : (
           <View style={styles.placeList}>
             {places.map((place) => {
@@ -159,7 +167,7 @@ function HomePlaces() {
                   <View style={styles.placeMain}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={place.name + ' 대표 이미지 변경'}
+                      accessibilityLabel={t("change_place_cover", place.name)}
                       disabled={Boolean(editingPlace)}
                       onPress={() => setCoverId(place.id)}
                     >
@@ -179,7 +187,7 @@ function HomePlaces() {
                             <EditableName
                               id={place.id}
                               name={place.name}
-                              inputLabel="새 장소 이름"
+                              inputLabel={t("new_place_name")}
                               inputStyle={styles.placeName}
                               persistName={renameFolder}
                               startEditing
@@ -198,7 +206,7 @@ function HomePlaces() {
                             </Link>
                             <Pressable
                               accessibilityRole="button"
-                              accessibilityLabel={place.name + ' 이름 변경'}
+                              accessibilityLabel={t("rename_place", place.name)}
                               disabled={Boolean(editingPlace)}
                               onPress={() => setEditingId(place.id)}
                               style={styles.editPlace}
@@ -206,16 +214,16 @@ function HomePlaces() {
                               <Text allowFontScaling={false} style={styles.editIcon}>✎</Text>
                             </Pressable>
                             <Link href={{ pathname: '/storage', params: { locationId: place.id } }} asChild>
-                              <Pressable accessibilityRole="link" accessibilityLabel={place.name + ' 열기'} style={styles.arrowButton}>
+                              <Pressable accessibilityRole="link" accessibilityLabel={t("open_place", place.name)} style={styles.arrowButton}>
                                 <Text style={styles.placeArrow}>›</Text>
                               </Pressable>
                             </Link>
                           </>
                         )}
                       </View>
-                      {recentItems !== undefined && <Text style={styles.placeCount}>물건 {itemCount}개</Text>}
+                      {recentItems !== undefined && <Text style={styles.placeCount}>{t("item_count", itemCount)}</Text>}
                       {folders.length > 0 && (
-                        <View style={styles.placeSpaces} accessible accessibilityLabel={`보관 공간 ${spaceNames}${moreSpaces > 0 ? ` 외 ${moreSpaces}곳` : ''}`}>
+                        <View style={styles.placeSpaces} accessible accessibilityLabel={t("spaces", spaceNames, moreSpaces > 0 ? t("more_spaces_spoken", moreSpaces) : '')}>
                           <View style={styles.spacePin} importantForAccessibility="no" />
                           <Text numberOfLines={1} style={styles.spaceNames}>{spaceNames}</Text>
                           {moreSpaces > 0 && <Text style={styles.placeCount}>+{moreSpaces}</Text>}
@@ -227,10 +235,10 @@ function HomePlaces() {
                     <RecentPreviews items={previews} />
                   ) : recentItems !== undefined && (
                     <View style={styles.emptyPlace}>
-                      <Text style={styles.emptyText}>아직 물건이 없어요.</Text>
+                      <Text style={styles.emptyText}>{t("no_items_yet")}</Text>
                       <Link href={{ pathname: '/item/new', params: { folderId: place.id } }} asChild>
-                        <Pressable accessibilityRole="link" accessibilityLabel={place.name + '에 물건 추가'} style={styles.addItem}>
-                          <Text style={styles.addItemLabel}>+ 물건 추가</Text>
+                        <Pressable accessibilityRole="link" accessibilityLabel={t("add_items_to", place.name)} style={styles.addItem}>
+                          <Text style={styles.addItemLabel}>{t("plus_add_items")}</Text>
                         </Pressable>
                       </Link>
                     </View>
@@ -270,11 +278,12 @@ function ShortcutFace({ label, icon, pressed }: { label: string; icon: ReactNode
 }
 
 function RecentPreviews({ items }: { items: Awaited<ReturnType<typeof listRecentItemsByLocation>> }) {
+  const { t } = useAppLanguage();
   if (items.length === 0) return null;
   const extra = items[0].itemCount - items.length;
   return (
     <View style={styles.recent}>
-      <Text accessibilityRole="header" style={styles.recentHeading}>최근 추가한 물건</Text>
+      <Text accessibilityRole="header" style={styles.recentHeading}>{t("recently_added")}</Text>
       <View style={styles.previews}>
         {items.map((item, index) => (
           <View key={item.id} style={styles.previewSlot}>
@@ -344,6 +353,10 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginBottom: 16 },
+  wordmarkTitle: { flexShrink: 1 },
+  settingsButton: { marginLeft: 'auto', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  settingsButtonPressed: { backgroundColor: colors.primarySoft },
+  settingsIcon: { color: colors.text, fontSize: 25, lineHeight: 30 },
   heading: { color: '#242422', fontSize: 24, fontWeight: '800', letterSpacing: -0.6 },
   logo: { width: 34, height: 36 },
   askEntry: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: colors.border },

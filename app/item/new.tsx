@@ -1,3 +1,4 @@
+import { useAppLanguage } from "../../src/AppLanguage";
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -21,6 +22,7 @@ export default function NewItemScreen() {
 }
 
 function NewItem({ folderId }: { folderId?: string }) {
+  const { t } = useAppLanguage();
   const router = useRouter();
   const navigation = useNavigation();
   const [origin, setOrigin] = useState<FolderPath | null>();
@@ -82,7 +84,7 @@ function NewItem({ folderId }: { folderId?: string }) {
     const extras = row.extraPhotos ?? [];
     return (
       <>
-        <ItemPhoto title="사진 추가" photo={row.photo} onChange={(photo) => {
+        <ItemPhoto title={t("add_photos")} photo={row.photo} onChange={(photo) => {
           if (!photo && extras.length) updateRow(row.id, { photo: extras[0], extraPhotos: extras.slice(1) });
           else updateRow(row.id, { photo });
         }}
@@ -106,7 +108,7 @@ function NewItem({ folderId }: { folderId?: string }) {
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: addingPhotoFor === row.id }}
               disabled={saving || picking} onPress={() => setAddingPhotoFor(addingPhotoFor === row.id ? undefined : row.id)}
               style={styles.morePhotos}>
-              <Text style={styles.label}>{addingPhotoFor === row.id ? '사진 추가 닫기' : '＋ 사진 추가'}</Text>
+              <Text style={styles.label}>{addingPhotoFor === row.id ? t("close_photo_picker") : t("plus_add_photos")}</Text>
             </Pressable>
           </>
         )}
@@ -160,47 +162,47 @@ function NewItem({ folderId }: { folderId?: string }) {
   return (
     <ItemScreenScroll>
       {origin === undefined ? (
-        <ActivityIndicator accessibilityLabel="보관 위치 불러오는 중" />
+        <ActivityIndicator accessibilityLabel={t("loading_storage_location")} />
       ) : origin === null || (folderId && !destination) ? (
         <Text accessibilityRole="alert" style={screenStyles.body}>
-          {origin === null ? '보관 위치를 불러오지 못했어요.' : '보관 위치를 찾을 수 없어요.'}
+          {origin === null ? t("couldnt_load_the_storage_location") : t("couldnt_find_the_storage_location")}
         </Text>
       ) : (
         <>
           <ItemLocation folderId={destination?.id} path={path} onMoved={(_folder, nextPath) => setPath(nextPath)} disabled={saving} />
           <View style={styles.entry}>
-            <TextInput ref={entryInput} accessibilityLabel="물건 이름" placeholder="물건 이름"
+            <TextInput ref={entryInput} accessibilityLabel={t("item_name")} placeholder={t("item_name")}
               placeholderTextColor={colors.muted} value={entry} onChangeText={setEntry} editable={!saving}
-              returnKeyType="done" returnKeyLabel="추가" submitBehavior="submit"
+              returnKeyType="done" returnKeyLabel={t("add")} submitBehavior="submit"
               onSubmitEditing={addEntry} style={styles.rowInput} />
-            <Pressable accessibilityRole="button" accessibilityLabel="목록에 물건 추가" disabled={!entryName || picking || saving}
+            <Pressable accessibilityRole="button" accessibilityLabel={t("add_item_to_list")} disabled={!entryName || picking || saving}
               onPress={addEntry} style={[styles.add, (!entryName || picking || saving) && styles.disabled]}>
-              <Text style={styles.label}>추가</Text>
+              <Text style={styles.label}>{t("add")}</Text>
             </Pressable>
           </View>
           {rows.length > 0 && (
             <View style={styles.listSection}>
-              <Text accessibilityRole="header" style={screenStyles.sectionHeading}>저장할 물건 {rows.length}개</Text>
+              <Text accessibilityRole="header" style={screenStyles.sectionHeading}>{t("items_to_save", rows.length)}</Text>
               <View style={styles.list}>
                 {rows.map((row, index) => {
                   const photoCount = Number(Boolean(row.photo)) + (row.extraPhotos?.length ?? 0);
-                  const photoStatus = photoCount ? `사진 ${photoCount}장` : '사진 없음';
+                  const photoStatus = photoCount ? t("photos", photoCount) : t("no_photos");
                   return (
                     <View key={row.id} style={index > 0 && styles.divider}>
-                      <Pressable accessibilityRole="button" accessibilityLabel={row.name.trim() || '이름 없는 물건'}
+                      <Pressable accessibilityRole="button" accessibilityLabel={row.name.trim() || t("unnamed_item")}
                         accessibilityHint={photoStatus}
                         accessibilityState={{ expanded: expanded === row.id }}
                         disabled={picking || saving} onPress={() => setExpanded((id) => id === row.id ? undefined : row.id)}
                         style={styles.listRow}>
                         <View style={styles.itemName}>
-                          <Text numberOfLines={1} style={styles.label}>{row.name.trim() || '이름 없는 물건'}</Text>
+                          <Text numberOfLines={1} style={styles.label}>{row.name.trim() || t("unnamed_item")}</Text>
                           <Text style={styles.photoHint}>{photoStatus}</Text>
                         </View>
                         <Text style={styles.indicator}>{expanded === row.id ? '⌃' : '⌄'}</Text>
                       </Pressable>
                       {expanded === row.id && (
                         <View style={styles.details}>
-                          <TextInput accessibilityLabel="담은 물건 이름" placeholder="물건 이름"
+                          <TextInput accessibilityLabel={t("name_of_item_to_save")} placeholder={t("item_name")}
                             placeholderTextColor={colors.muted} value={row.name} editable={!saving}
                             onChangeText={(name) => updateRow(row.id, { name })} style={styles.editInput} />
                           {details(row)}
@@ -208,7 +210,7 @@ function NewItem({ folderId }: { folderId?: string }) {
                             setRows((current) => current.filter(({ id }) => id !== row.id));
                             setExpanded(undefined);
                           }} style={styles.remove}>
-                            <Text style={styles.removeLabel}>목록에서 빼기</Text>
+                            <Text style={styles.removeLabel}>{t("remove_from_list")}</Text>
                           </Pressable>
                         </View>
                       )}
@@ -219,10 +221,10 @@ function NewItem({ folderId }: { folderId?: string }) {
             </View>
           )}
           {unnamedRows && (
-            <Text style={screenStyles.body}>이름이 비어 있는 물건이 있어요.</Text>
+            <Text style={screenStyles.body}>{t("some_items_are_missing_a_name")}</Text>
           )}
-          {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>물건을 저장하지 못했어요. 다시 시도해 주세요.</Text>}
-          <FormSaveButton label={count > 1 ? `물건 ${count}개 저장` : '물건 저장'}
+          {saveError && <Text accessibilityRole="alert" style={screenStyles.body}>{t("couldnt_save_the_items_try_again")}</Text>}
+          <FormSaveButton label={count > 1 ? t("save_items", count) : t("save_item")}
             saving={saving} disabled={saveDisabled} onPress={save} />
         </>
       )}

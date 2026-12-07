@@ -1,24 +1,24 @@
 import type { SelectedPhoto } from './itemPhotoFiles';
 
 export const placeIcons = [
-  { id: 'home', name: '집' },
-  { id: 'office', name: '회사' },
-  { id: 'school', name: '학교' },
-  { id: 'warehouse', name: '창고' },
-  { id: 'car', name: '차' },
-  { id: 'workshop', name: '작업실' },
+  { id: 'home', name: "home_3" },
+  { id: 'office', name: "office" },
+  { id: 'school', name: "school" },
+  { id: 'warehouse', name: "storage_unit" },
+  { id: 'car', name: "car" },
+  { id: 'workshop', name: "workshop" },
 ] as const;
 
 export type PlaceIcon = typeof placeIcons[number]['id'];
 export type PlaceCover = { icon: PlaceIcon } | { photo: SelectedPhoto };
 
 export const storageIcons = [
-  { id: 'desk', name: '책상' },
-  { id: 'drawer', name: '서랍' },
-  { id: 'room', name: '방' },
-  { id: 'wardrobe', name: '옷장' },
-  { id: 'shelf', name: '선반' },
-  { id: 'cabinet', name: '수납장' },
+  { id: 'desk', name: "desk" },
+  { id: 'drawer', name: "drawer" },
+  { id: 'room', name: "room" },
+  { id: 'wardrobe', name: "closet" },
+  { id: 'shelf', name: "shelf" },
+  { id: 'cabinet', name: "cabinet" },
 ] as const;
 
 export type StorageIcon = typeof storageIcons[number]['id'];
