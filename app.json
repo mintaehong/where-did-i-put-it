@@ -12,7 +12,10 @@
     "ios": {
       "bundleIdentifier": "com.min.wheredidiputit",
       "supportsTablet": false,
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "plugins": [
       "expo-router"
