@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppLanguage } from './AppLanguage';
+import BottomBannerAd from './BottomBannerAd';
 import dismissKeyboardIfOpen from './dismissKeyboardIfOpen';
 import { features } from './features';
 import { colors } from './theme';
@@ -16,7 +17,7 @@ const tabs = [
 
 type TabPath = typeof tabs[number]['path'];
 
-export default function BottomNavigation() {
+export default function BottomNavigation({ showBanner = true }: { showBanner?: boolean }) {
   const { t } = useAppLanguage();
   const pathname = usePathname();
   const router = useRouter();
@@ -66,6 +67,7 @@ export default function BottomNavigation() {
           );
         })}
       </View>
+      <BottomBannerAd visible={showBanner} />
     </SafeAreaView>
   );
 }

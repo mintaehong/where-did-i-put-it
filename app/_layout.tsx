@@ -77,7 +77,7 @@ function AppStack() {
         <Stack.Screen name="item/new" options={{ title: t("add_items") }} />
         <Stack.Screen name="item/[id]" options={{ title: t("item_details") }} />
       </Stack>
-      <BottomNavigation />
+      <BottomNavigation showBanner={!keyboardVisible} />
     </View>
   );
 }

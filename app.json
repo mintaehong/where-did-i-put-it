@@ -18,7 +18,21 @@
       }
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false,
+          "cameraPermission": "물건에 첨부할 사진이나 보관 장소의 대표 사진을 촬영할 때 카메라를 사용합니다.",
+          "photosPermission": "사진 앨범에서 물건에 첨부할 사진이나 보관 장소의 대표 사진을 고를 때 사진에 접근합니다."
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "iosAppId": "ca-app-pub-2528436110422130~8505595723"
+        }
+      ]
     ],
     "extra": {
       "router": {
